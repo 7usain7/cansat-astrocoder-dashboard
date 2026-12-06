@@ -7,6 +7,7 @@ import {
   parseImportedTelemetryLines,
 } from '../adapters/FileImportAdapter';
 import { isWebSerialSupported } from '../adapters/WebSerialAdapter';
+import type { BatteryProfile } from '../protocol/types';
 import { selectActiveSample, useMissionStore } from '../store/missionStore';
 
 interface ConnectionDialogProps {
@@ -54,6 +55,11 @@ export function ConnectionDialog({
 
   const [p0Input, setP0Input] = useState(String(referenceP0Hpa));
   const [offsetInput, setOffsetInput] = useState(String(clockOffsetMs));
+  const [pasteText, setPasteText] = useState('');
+
+  const batteryProfile = useMissionStore((s) => s.batteryProfile);
+  const setBatteryProfile = useMissionStore((s) => s.setBatteryProfile);
+  const tareGroundQnh = useMissionStore((s) => s.tareGroundQnh);
 
   useEffect(() => {
     setP0Input(String(referenceP0Hpa));
@@ -84,19 +90,20 @@ export function ConnectionDialog({
       const text = await file.text();
       const parsed = parseImportedTelemetryLines(text, Number(offsetInput) || 0);
       if (parsed.lines.length === 0) {
-        setFeedback('No valid AstroCoder telemetry packets found in that file.');
+        setFeedback('No valid AstroCoder or Hexstar telemetry packets found in that file.');
         return;
       }
       resetMissionData();
       setAdapterMode('replay');
+      if (parsed.hexstarCount > 0) setBatteryProfile('5v-hexstar');
       const now = Date.now();
       ingestRawLines(parsed.lines.map((line, i) => ({ line, rxMs: now + i })));
       setConnectionStatus({
         state: 'connected',
-        detail: `Replay loaded: ${file.name} (${parsed.lines.length} packets)`,
+        detail: `Replay loaded: ${file.name} (${parsed.lines.length} entries)`,
       });
       setFeedback(
-        `Loaded ${parsed.lines.length} packets from ${file.name}` +
+        `Loaded ${parsed.lines.length} entries from ${file.name}` +
           (parsed.rejectedCount > 0 ? ` (${parsed.rejectedCount} skipped)` : ''),
       );
     } catch (err) {
@@ -104,6 +111,24 @@ export function ConnectionDialog({
     } finally {
       setBusy(false);
     }
+  };
+
+  const handlePastedImport = () => {
+    const parsed = parseImportedTelemetryLines(pasteText, Number(offsetInput) || 0);
+    if (parsed.lines.length === 0) {
+      setFeedback('Could not find valid Hexstar JSON, 13-col CSV, or AST CSV packets in pasted text.');
+      return;
+    }
+    resetMissionData();
+    setAdapterMode('replay');
+    if (parsed.hexstarCount > 0) setBatteryProfile('5v-hexstar');
+    const now = Date.now();
+    const res = ingestRawLines(parsed.lines.map((line, i) => ({ line, rxMs: now + i })));
+    setConnectionStatus({
+      state: 'connected',
+      detail: `Loaded ${res.accepted} pasted packet(s)`,
+    });
+    setFeedback(`Loaded ${res.accepted} telemetry packet(s) from pasted capture.`);
   };
 
   const handleMicroSdImages = async (files: FileList | null) => {
@@ -297,6 +322,11 @@ export function ConnectionDialog({
                   Connect WebSocket
                 </button>
               </div>
+              <p className="muted" style={{ fontSize: '0.82rem', marginTop: '8px' }}>
+                Laptop A Hexstar Bridge: run{' '}
+                <code>HEXSTAR_COOKIE=&quot;...&quot; node scripts/hexstar-bridge.mjs</code> and connect to{' '}
+                <code>ws://localhost:8765</code>.
+              </p>
             </div>
 
             <div style={{ borderTop: '1px solid var(--edge)', paddingTop: '12px' }}>
@@ -355,6 +385,26 @@ export function ConnectionDialog({
               </div>
             </div>
 
+            <div style={{ borderTop: '1px solid var(--edge)', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <label htmlFor="paste-hexstar" style={{ fontSize: '0.84rem', fontWeight: 600 }}>
+                Paste Hexstar API JSON or Raw 13-Col CSV Capture
+              </label>
+              <textarea
+                id="paste-hexstar"
+                rows={3}
+                className="input mono"
+                style={{ fontSize: '0.78rem', resize: 'vertical' }}
+                placeholder='Paste {"run":"6717eb73","seq":1675,"events":[...]} or 23.50,1012.85,3.92,...'
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+              />
+              <div>
+                <button type="button" className="btn sm primary" onClick={handlePastedImport}>
+                  Load Pasted Capture
+                </button>
+              </div>
+            </div>
+
             <div style={{ borderTop: '1px solid var(--edge)', paddingTop: '12px', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
               <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.82rem' }}>
                 <span>Launch Reference QNH P₀ (hPa)</span>
@@ -376,6 +426,17 @@ export function ConnectionDialog({
                   onChange={(e) => setOffsetInput(e.target.value)}
                 />
               </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.82rem' }}>
+                <span>Battery Profile</span>
+                <select
+                  className="select"
+                  value={batteryProfile}
+                  onChange={(e) => setBatteryProfile(e.target.value as BatteryProfile)}
+                >
+                  <option value="5v-hexstar">5 V Hexstar Nominal</option>
+                  <option value="9v-raw">9 V Raw Cell</option>
+                </select>
+              </label>
               <button
                 type="button"
                 className="btn"
@@ -388,6 +449,20 @@ export function ConnectionDialog({
                 }}
               >
                 Apply Calibration
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={!activeSample}
+                onClick={() => {
+                  const newP0 = tareGroundQnh();
+                  if (newP0 !== null) {
+                    setP0Input(newP0.toFixed(2));
+                    setFeedback(`Tared ground QNH P₀ to ${newP0.toFixed(2)} hPa (0.0 m AGL).`);
+                  }
+                }}
+              >
+                Tare Ground QNH (0 m)
               </button>
             </div>
           </div>

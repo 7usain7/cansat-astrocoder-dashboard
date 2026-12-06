@@ -11,6 +11,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { DerivedTelemetrySample } from '../protocol/types';
+import { useMissionStore } from '../store/missionStore';
 import { lttbDecimate } from '../utils/decimate';
 
 interface TelemetryChartsProps {
@@ -27,6 +28,8 @@ const CHART_TOOLTIP_STYLE = {
 };
 
 export function TelemetryCharts({ samples, activeSample }: TelemetryChartsProps) {
+  const batteryProfile = useMissionStore((s) => s.batteryProfile);
+  const isHexstarBat = batteryProfile === '5v-hexstar';
   const plotted = lttbDecimate(
     samples,
     240,
@@ -46,8 +49,8 @@ export function TelemetryCharts({ samples, activeSample }: TelemetryChartsProps)
     tBmp: Number(s.tempBmpC.toFixed(2)),
     rh: Number(s.rhPercent.toFixed(1)),
     vbat: Number(s.vbatV.toFixed(2)),
-    rssi: s.rssiDbm,
-    snr: Number(s.snrDb.toFixed(1)),
+    rssi: s.rssiDbm ?? undefined,
+    snr: s.snrDb !== null ? Number(s.snrDb.toFixed(1)) : undefined,
   }));
 
   return (
@@ -162,15 +165,17 @@ export function TelemetryCharts({ samples, activeSample }: TelemetryChartsProps)
         </div>
       </article>
 
-      {/* Chart 4: 9 V Rail & LoRa Link */}
+      {/* Chart 4: Battery Rail & LoRa Link */}
       <article className="panel plate">
         <div className="panel-header">
           <div>
             <span className="eyebrow">Power &amp; Radio</span>
-            <h3 className="panel-title">9 V Battery Rail &amp; LoRa RSSI</h3>
+            <h3 className="panel-title">
+              {isHexstarBat ? '5 V Nominal Rail & LoRa RSSI' : '9 V Battery Rail & LoRa RSSI'}
+            </h3>
           </div>
           <span className="muted mono" style={{ fontSize: '0.76rem' }}>
-            Brownout floor: 7.0 V
+            Brownout floor: {isHexstarBat ? '4.1 V' : '7.0 V'}
           </span>
         </div>
         <div className="chart-box">
@@ -178,11 +183,17 @@ export function TelemetryCharts({ samples, activeSample }: TelemetryChartsProps)
             <LineChart data={data}>
               <CartesianGrid stroke="#223048" strokeDasharray="3 3" />
               <XAxis dataKey="t" stroke="#a8b5ca" fontSize={11} tickFormatter={(v) => `${v}s`} />
-              <YAxis yAxisId="v" stroke="#2dd4bf" fontSize={11} domain={[6, 9.5]} unit="V" />
+              <YAxis
+                yAxisId="v"
+                stroke="#2dd4bf"
+                fontSize={11}
+                domain={isHexstarBat ? [3.5, 5.5] : [6, 9.5]}
+                unit="V"
+              />
               <YAxis yAxisId="rssi" orientation="right" stroke="#a855f7" fontSize={11} domain={[-120, -40]} unit=" dBm" />
               <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
               <Legend wrapperStyle={{ fontSize: '11px' }} />
-              <ReferenceLine yAxisId="v" y={7.0} stroke="#ff3750" strokeDasharray="4 4" />
+              <ReferenceLine yAxisId="v" y={isHexstarBat ? 4.1 : 7.0} stroke="#ff3750" strokeDasharray="4 4" />
               {cursorTime !== undefined && (
                 <ReferenceLine x={cursorTime} yAxisId="v" stroke="#ffffff" strokeDasharray="4 4" />
               )}

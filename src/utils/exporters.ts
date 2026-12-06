@@ -96,8 +96,8 @@ export function buildTelemetryCsv(samples: DerivedTelemetrySample[]): string {
         s.gzDps.toFixed(1),
         s.nadirTiltDeg.toFixed(2),
         s.vbatV.toFixed(2),
-        s.rssiDbm,
-        s.snrDb.toFixed(1),
+        s.rssiDbm ?? '',
+        s.snrDb === null ? '' : s.snrDb.toFixed(1),
         s.camState,
         s.camTransferPct,
       ]

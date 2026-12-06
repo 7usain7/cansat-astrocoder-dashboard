@@ -6,6 +6,7 @@ interface CanSat3DProps {
   pitchDeg: number;
   yawDeg: number;
   nadirTiltDeg: number;
+  hasImuSignal?: boolean;
   compact?: boolean;
 }
 
@@ -16,6 +17,7 @@ export function CanSat3D({
   pitchDeg,
   yawDeg,
   nadirTiltDeg,
+  hasImuSignal = true,
   compact = false,
 }: CanSat3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -195,9 +197,9 @@ export function CanSat3D({
     can.rotation.set(pitchDeg * toRad, yawDeg * toRad, rollDeg * toRad, 'YXZ');
 
     if (warningRingRef.current) {
-      warningRingRef.current.visible = nadirTiltDeg > 15;
+      warningRingRef.current.visible = hasImuSignal && nadirTiltDeg > 15;
     }
-  }, [rollDeg, pitchDeg, yawDeg, nadirTiltDeg]);
+  }, [rollDeg, pitchDeg, yawDeg, nadirTiltDeg, hasImuSignal]);
 
   useEffect(() => {
     const cam = cameraRef.current;
@@ -259,13 +261,19 @@ export function CanSat3D({
 
         <div className="cansat-overlay-hud">
           <span className="cansat-hud-chip">
-            R {rollDeg.toFixed(1)}° · P {pitchDeg.toFixed(1)}° · Y {yawDeg.toFixed(0)}°
+            {hasImuSignal
+              ? `R ${rollDeg.toFixed(1)}° · P ${pitchDeg.toFixed(1)}° · Y ${yawDeg.toFixed(0)}°`
+              : 'IMU: STANDBY (0.00 g)'}
           </span>
           <span
             className="cansat-hud-chip"
-            style={{ color: nadirTiltDeg > 15 ? '#ff8293' : '#2dd4bf' }}
+            style={{
+              color: !hasImuSignal ? '#a8b5ca' : nadirTiltDeg > 15 ? '#ff8293' : '#2dd4bf',
+            }}
           >
-            Nadir Tilt {nadirTiltDeg.toFixed(1)}° {nadirTiltDeg > 15 ? '(>15° WARN)' : '(OK)'}
+            {!hasImuSignal
+              ? 'Nadir Tilt: --'
+              : `Nadir Tilt ${nadirTiltDeg.toFixed(1)}° ${nadirTiltDeg > 15 ? '(>15° WARN)' : '(OK)'}`}
           </span>
         </div>
       </div>

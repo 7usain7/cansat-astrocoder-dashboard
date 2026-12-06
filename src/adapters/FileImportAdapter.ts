@@ -1,5 +1,9 @@
 import { calcCameraFootprintM } from '../physics/atmosphere';
-import { formatTelemetryCsvLine, parseTelemetryLine } from '../protocol/parser';
+import {
+  formatTelemetryCsvLine,
+  parseTelemetryLine,
+  parseTelemetryPayload,
+} from '../protocol/parser';
 import type {
   CameraFrame,
   DerivedTelemetrySample,
@@ -10,9 +14,9 @@ import type {
 export function parseImportedTelemetryLines(
   text: string,
   clockOffsetMs = 0,
-): { lines: string[]; rejectedCount: number } {
+): { lines: string[]; rejectedCount: number; hexstarCount: number } {
   const trimmed = text.trim();
-  if (!trimmed) return { lines: [], rejectedCount: 0 };
+  if (!trimmed) return { lines: [], rejectedCount: 0, hexstarCount: 0 };
 
   if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
     try {
@@ -24,22 +28,36 @@ export function parseImportedTelemetryLines(
           : [parsed];
       const lines: string[] = [];
       let rejectedCount = 0;
+      let hexstarCount = 0;
+      let fallbackSeq = 1;
+
       for (const item of items) {
-        const res = parseTelemetryLine(JSON.stringify(item), Date.now(), clockOffsetMs);
-        if (res.ok) {
-          lines.push(formatTelemetryCsvLine(res.packet, false));
-        } else {
-          rejectedCount += 1;
+        const serialized = JSON.stringify(item);
+        const res = parseTelemetryPayload(serialized, Date.now(), clockOffsetMs, fallbackSeq);
+        if (res.packets.length > 0) {
+          const hasHexstar = res.packets.some(
+            (p) => p.sourceFormat === 'hexstar-api' || p.sourceFormat === 'hexstar-csv',
+          );
+          if (hasHexstar) {
+            hexstarCount += res.packets.length;
+            lines.push(serialized);
+          } else {
+            for (const pkt of res.packets) {
+              lines.push(formatTelemetryCsvLine(pkt, false));
+            }
+          }
+          fallbackSeq = res.packets[res.packets.length - 1].seq + 1;
         }
+        rejectedCount += res.errors.length;
       }
-      return { lines, rejectedCount };
+      return { lines, rejectedCount, hexstarCount };
     } catch {
-      return { lines: [], rejectedCount: 1 };
+      // Could be newline-delimited JSON (.jsonl) — fall through to row-by-row parser
     }
   }
 
   const rawRows = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (rawRows.length === 0) return { lines: [], rejectedCount: 0 };
+  if (rawRows.length === 0) return { lines: [], rejectedCount: 0, hexstarCount: 0 };
 
   // Handle exported AstroCoder CSV table with header row
   if (rawRows[0].toLowerCase().startsWith('seq,')) {
@@ -57,6 +75,11 @@ export function parseImportedTelemetryLines(
       const getNum = (colName: string, fallback = 0) => {
         const i = idx(colName);
         if (i === -1 || cols[i] === undefined || cols[i] === '') return fallback;
+        return Number(cols[i]);
+      };
+      const getNullableNum = (colName: string): number | null => {
+        const i = idx(colName);
+        if (i === -1 || cols[i] === undefined || cols[i].trim() === '') return null;
         return Number(cols[i]);
       };
       const pkt: RawTelemetryPacket = {
@@ -80,8 +103,8 @@ export function parseImportedTelemetryLines(
         gzDps: getNum('gzDps', 0),
         vbatV: getNum('vbatV', 8.5),
         v5RailV: getNum('v5RailV', 5.0),
-        rssiDbm: getNum('rssiDbm', -75),
-        snrDb: getNum('snrDb', 8),
+        rssiDbm: getNullableNum('rssiDbm'),
+        snrDb: getNullableNum('snrDb'),
         camState: (cols[idx('camState')] as RawTelemetryPacket['camState']) || 'IDLE',
         camTransferPct: getNum('camTransferPct', 0),
       };
@@ -93,21 +116,28 @@ export function parseImportedTelemetryLines(
         rejectedCount += 1;
       }
     }
-    return { lines, rejectedCount };
+    return { lines, rejectedCount, hexstarCount: 0 };
   }
 
-  // Raw AST,... or newline JSON lines
+  // Raw AST,..., 13-col Hexstar CSV, or newline-delimited JSON (.jsonl)
   const lines: string[] = [];
   let rejectedCount = 0;
+  let hexstarCount = 0;
+  let fallbackSeq = 1;
+
   for (const row of rawRows) {
-    const res = parseTelemetryLine(row, Date.now(), clockOffsetMs);
-    if (res.ok) {
+    const res = parseTelemetryPayload(row, Date.now(), clockOffsetMs, fallbackSeq);
+    if (res.packets.length > 0) {
       lines.push(row.trim());
-    } else {
+      fallbackSeq = res.packets[res.packets.length - 1].seq + 1;
+      if (res.packets.some((p) => p.sourceFormat === 'hexstar-api' || p.sourceFormat === 'hexstar-csv')) {
+        hexstarCount += res.packets.length;
+      }
+    } else if (res.errors.length > 0) {
       rejectedCount += 1;
     }
   }
-  return { lines, rejectedCount };
+  return { lines, rejectedCount, hexstarCount };
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {

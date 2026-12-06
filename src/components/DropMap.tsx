@@ -110,10 +110,11 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
 
     group.clearLayers();
 
-    if (samples.length > 1) {
-      for (let i = 1; i < samples.length; i += 1) {
-        const a = samples[i - 1];
-        const b = samples[i];
+    const gpsSamples = samples.filter((s) => s.hasGpsFix);
+    if (gpsSamples.length > 1) {
+      for (let i = 1; i < gpsSamples.length; i += 1) {
+        const a = gpsSamples[i - 1];
+        const b = gpsSamples[i];
         L.polyline(
           [
             [a.lat, a.lon],
@@ -128,7 +129,7 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
       }
     }
 
-    if (activeSample) {
+    if (activeSample && activeSample.hasGpsFix) {
       // Slant vector from Ground Station to CanSat
       L.polyline(
         [
@@ -156,8 +157,8 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
         .addTo(group);
 
       // Predicted landing circle while descending
-      if (activeSample.phase === 'DESCENT' && samples.length >= 4) {
-        const prev = samples[Math.max(0, samples.length - 4)];
+      if (activeSample.phase === 'DESCENT' && gpsSamples.length >= 4) {
+        const prev = gpsSamples[Math.max(0, gpsSamples.length - 4)];
         const dt = Math.max(0.5, activeSample.missionTimeSec - prev.missionTimeSec);
         const sink = Math.max(1.5, -activeSample.verticalVelocityMs);
         const remainingSec = activeSample.altitudeM / sink;
@@ -200,6 +201,12 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
           </button>
         </div>
       </div>
+
+      {activeSample && !activeSample.hasGpsFix && (
+        <div className="pill warn" style={{ marginBottom: '8px', width: 'fit-content' }}>
+          GPS: Acquiring Fix (0.0000, 0.0000) — Map centered on Ras Sanad
+        </div>
+      )}
 
       <div ref={containerRef} className="map-container" aria-label="Ras Sanad Bahrain mangrove drop zone map" />
     </div>

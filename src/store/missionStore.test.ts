@@ -88,4 +88,50 @@ describe('Zustand Mission Store', () => {
     expect(afterStats.coverPct).toBeGreaterThan(beforeStats.coverPct);
     expect(afterStats.bareGapCount).toBe(beforeStats.bareGapCount - 1);
   });
+
+  it('auto-calibrates 5v-hexstar profile, tracks runId, and tares ground QNH to 0 m', () => {
+    const hexstarEnvelope = JSON.stringify({
+      run: '6717eb73',
+      seq: 1675,
+      events: [
+        {
+          type: 'telemetry',
+          record: {
+            time: 1796575757671,
+            temperature: 23.5,
+            pressure: 1012.85,
+            altitude: 3.92,
+            gx: 0,
+            gy: 0,
+            gz: 0,
+            ax: 0,
+            ay: 0,
+            az: 0,
+            latitude: 0,
+            longitude: 0,
+            humidity: 49,
+            batteryVoltage: 4.59,
+            rssi: null,
+            snr: null,
+          },
+          battery: { voltage: 4.59, percentOfNominal: 91.8, captureAllowed: true },
+          seq: 1675,
+        },
+      ],
+    });
+
+    const res = useMissionStore.getState().ingestRawLines([
+      { line: hexstarEnvelope, rxMs: 1796575758000 },
+    ]);
+    expect(res.accepted).toBe(1);
+
+    const state = useMissionStore.getState();
+    expect(state.batteryProfile).toBe('5v-hexstar');
+    expect(state.activeRunId).toBe('6717eb73');
+    expect(state.alerts.some((a) => a.code === 'LOW_VBAT_CRIT')).toBe(false);
+
+    const newP0 = state.tareGroundQnh();
+    expect(newP0).toBeCloseTo(1012.85, 2);
+    expect(useMissionStore.getState().samples[0].altitudeM).toBeCloseTo(0, 3);
+  });
 });

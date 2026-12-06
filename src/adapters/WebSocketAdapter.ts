@@ -61,6 +61,36 @@ export class WebSocketAdapter implements TelemetryAdapter {
             callbacks.onFrame(frame);
             return;
           }
+          if (Array.isArray(parsed.events)) {
+            for (const ev of parsed.events as Array<Record<string, unknown>>) {
+              const url =
+                typeof ev?.imageUrl === 'string'
+                  ? ev.imageUrl
+                  : typeof ev?.dataUrl === 'string'
+                    ? ev.dataUrl
+                    : null;
+              if (url) {
+                callbacks.onFrame({
+                  id: String(ev.id ?? `hexstar-img-${rxMs}`),
+                  label: String(ev.label ?? `Hexstar Capture #${ev.seq ?? ''}`),
+                  source: 'wifi-live',
+                  cansatMs: Number(ev.time ?? rxMs),
+                  missionTimeSec: 0,
+                  matchedSeq: typeof ev.seq === 'number' ? ev.seq : null,
+                  altitudeM: Number(ev.altitude ?? 0),
+                  nadirTiltDeg: 0,
+                  footprintWidthM: 0,
+                  footprintHeightM: 0,
+                  chunksReceived: 1,
+                  chunksTotal: 1,
+                  crcValid: true,
+                  assessable: true,
+                  imageUrl: url,
+                  capturedAtIso: new Date(rxMs).toISOString(),
+                });
+              }
+            }
+          }
         } catch {
           // Fall through to standard telemetry parser for diagnostic logging
         }

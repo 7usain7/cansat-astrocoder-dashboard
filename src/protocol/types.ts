@@ -8,6 +8,10 @@ export type MissionPhase =
 
 export type AdapterMode = 'simulation' | 'serial' | 'websocket' | 'replay';
 
+export type BatteryProfile = '5v-hexstar' | '9v-raw';
+
+export type TelemetrySourceFormat = 'ast-csv' | 'hexstar-csv' | 'hexstar-api' | 'json';
+
 export type CameraState = 'IDLE' | 'CAPTURING' | 'TX_WIFI' | 'SAVED_SD' | 'ERROR';
 
 export type ViewId = 'overview' | 'spatial' | 'imagery' | 'science' | 'log';
@@ -39,10 +43,15 @@ export interface RawTelemetryPacket {
   gzDps: number;
   vbatV: number;
   v5RailV: number;
-  rssiDbm: number;
-  snrDb: number;
+  rssiDbm: number | null;
+  snrDb: number | null;
   camState: CameraState;
   camTransferPct: number;
+  onboardAltitudeM?: number;
+  batteryPercent?: number;
+  captureAllowed?: boolean;
+  runId?: string;
+  sourceFormat?: TelemetrySourceFormat;
   rawLine?: string;
 }
 
@@ -67,6 +76,9 @@ export interface DerivedTelemetrySample extends RawTelemetryPacket {
   phase: MissionPhase;
   isNadirAssessable: boolean;
   dhtBmpDeltaC: number;
+  hasGpsFix: boolean;
+  hasImuSignal: boolean;
+  hasSeparateBmpTemp: boolean;
 }
 
 export type FrameSource = 'wifi-live' | 'microsd' | 'simulated';

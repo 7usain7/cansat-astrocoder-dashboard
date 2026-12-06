@@ -18,6 +18,10 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+export function isValidGpsFix(lat: number, lon: number): boolean {
+  return Math.abs(lat) > 0.001 || Math.abs(lon) > 0.001;
+}
+
 /**
  * Arden Buck (1981) saturation vapour pressure over liquid water in hPa.
  */
@@ -105,6 +109,7 @@ export function calcBarometricAltitudeM(
 
 /**
  * Computes roll, pitch, yaw, total acceleration, and off-vertical nadir camera tilt from MPU6050.
+ * When IMU is idle/standby (|a| < 0.05 g), returns zero tilt with hasImuSignal = false.
  */
 export function calcAttitudeAndTilt(
   axG: number,
@@ -119,9 +124,21 @@ export function calcAttitudeAndTilt(
   yawDeg: number;
   totalAccelG: number;
   nadirTiltDeg: number;
+  hasImuSignal: boolean;
 } {
-  const radToDeg = 180 / Math.PI;
   const totalAccelG = Math.hypot(axG, ayG, azG);
+  if (totalAccelG < 0.05) {
+    return {
+      rollDeg: 0,
+      pitchDeg: 0,
+      yawDeg: prevYawDeg,
+      totalAccelG: 0,
+      nadirTiltDeg: 0,
+      hasImuSignal: false,
+    };
+  }
+
+  const radToDeg = 180 / Math.PI;
   const rollDeg = Math.atan2(ayG, azG) * radToDeg;
   const pitchDeg = Math.atan2(-axG, Math.hypot(ayG, azG)) * radToDeg;
   const yawRaw = prevYawDeg + gzDps * Math.max(0, dtSec);
@@ -135,6 +152,7 @@ export function calcAttitudeAndTilt(
     yawDeg,
     totalAccelG,
     nadirTiltDeg,
+    hasImuSignal: true,
   };
 }
 
@@ -228,13 +246,13 @@ export function deriveTelemetrySample(
     dtSec,
   );
 
-  const groundDistanceM = calcHaversineDistanceM(
-    groundCoords.lat,
-    groundCoords.lon,
-    raw.lat,
-    raw.lon,
-  );
+  const hasGpsFix = isValidGpsFix(raw.lat, raw.lon);
+  const groundDistanceM = hasGpsFix
+    ? calcHaversineDistanceM(groundCoords.lat, groundCoords.lon, raw.lat, raw.lon)
+    : 0;
   const slantRangeM = calcSlantRangeM(groundDistanceM, Math.max(0, altitudeM));
+  const hasSeparateBmpTemp =
+    raw.sourceFormat !== 'hexstar-api' && raw.sourceFormat !== 'hexstar-csv';
 
   return {
     ...raw,
@@ -256,7 +274,12 @@ export function deriveTelemetrySample(
     groundDistanceM,
     slantRangeM,
     phase: prevSample?.phase ?? 'PREFLIGHT',
-    isNadirAssessable: attitude.nadirTiltDeg <= NADIR_ASSESSABLE_MAX_DEG,
+    isNadirAssessable: attitude.hasImuSignal
+      ? attitude.nadirTiltDeg <= NADIR_ASSESSABLE_MAX_DEG
+      : true,
     dhtBmpDeltaC: raw.tempDhtC - raw.tempBmpC,
+    hasGpsFix,
+    hasImuSignal: attitude.hasImuSignal,
+    hasSeparateBmpTemp,
   };
 }

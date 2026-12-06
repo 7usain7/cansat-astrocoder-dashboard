@@ -17,6 +17,7 @@ export function OverviewView() {
   const alerts = useMissionStore((s) => s.alerts);
   const era5 = useMissionStore((s) => s.era5);
   const packetStats = useMissionStore((s) => s.packetStats);
+  const tareGroundQnh = useMissionStore((s) => s.tareGroundQnh);
   const setActiveView = useMissionStore((s) => s.setActiveView);
   const setSelectedFrameId = useMissionStore((s) => s.setSelectedFrameId);
   const acknowledgeAlert = useMissionStore((s) => s.acknowledgeAlert);
@@ -45,7 +46,16 @@ export function OverviewView() {
           <article className="kpi-card">
             <div className="kpi-head">
               <span>Barometric Altitude</span>
-              <span className="mono">{activeSample?.phase ?? 'WAIT'}</span>
+              <button
+                type="button"
+                className="btn sm ghost"
+                style={{ minBlockSize: '22px', padding: '1px 7px', fontSize: '0.7rem' }}
+                disabled={!activeSample}
+                onClick={() => tareGroundQnh()}
+                title="Set current pressure as 0 m AGL ground reference"
+              >
+                Tare 0 m
+              </button>
             </div>
             <div className="kpi-value-row">
               <div className="kpi-value">
@@ -55,7 +65,10 @@ export function OverviewView() {
               <Sparkline values={tail.map((s) => s.altitudeM)} color="#38bdf8" />
             </div>
             <div className="kpi-sub">
-              Apogee {maxAlt.toFixed(1)} m · BMP180 {activeSample ? activeSample.pressureHpa.toFixed(1) : '--'} hPa
+              {activeSample?.onboardAltitudeM !== undefined
+                ? `Kit ${activeSample.onboardAltitudeM.toFixed(2)} m · `
+                : `Apogee ${maxAlt.toFixed(1)} m · `}
+              {activeSample ? activeSample.pressureHpa.toFixed(2) : '--'} hPa
             </div>
           </article>
 
@@ -72,8 +85,9 @@ export function OverviewView() {
               <Sparkline values={tail.map((s) => s.verticalVelocityMs)} color="#ff3750" />
             </div>
             <div className="kpi-sub">
-              Tilt {activeSample ? activeSample.nadirTiltDeg.toFixed(1) : '--'}° · |a|{' '}
-              {activeSample ? activeSample.totalAccelG.toFixed(2) : '--'} g
+              {activeSample && !activeSample.hasImuSignal
+                ? 'IMU Standby (0.00 g)'
+                : `Tilt ${activeSample ? activeSample.nadirTiltDeg.toFixed(1) : '--'}° · |a| ${activeSample ? activeSample.totalAccelG.toFixed(2) : '--'} g`}
             </div>
           </article>
 
@@ -135,18 +149,31 @@ export function OverviewView() {
 
           <article className="kpi-card">
             <div className="kpi-head">
-              <span>Power &amp; LoRa Link</span>
+              <span>Power &amp; Radio Link</span>
               <span className="mono">{packetStats.packetRateHz.toFixed(1)} Hz</span>
             </div>
             <div className="kpi-value-row">
               <div className="kpi-value">
                 {activeSample ? activeSample.vbatV.toFixed(2) : '--'}
                 <span className="kpi-unit">V</span>
+                {activeSample?.batteryPercent !== undefined && (
+                  <span className="kpi-unit" style={{ marginInlineStart: '6px', color: '#2dd4bf' }}>
+                    {activeSample.batteryPercent.toFixed(0)}%
+                  </span>
+                )}
               </div>
-              <Sparkline values={tail.map((s) => s.rssiDbm)} color="#a855f7" />
+              <Sparkline
+                values={tail.map((s) => s.rssiDbm ?? s.vbatV)}
+                color="#a855f7"
+              />
             </div>
             <div className="kpi-sub">
-              RSSI {activeSample?.rssiDbm ?? '--'} dBm · SNR {activeSample ? activeSample.snrDb.toFixed(1) : '--'} dB
+              {activeSample?.rssiDbm === null || !activeSample
+                ? 'Radio: Direct / N/A'
+                : `RSSI ${activeSample.rssiDbm} dBm · SNR ${activeSample.snrDb !== null ? `${activeSample.snrDb.toFixed(1)} dB` : '--'}`}
+              {activeSample?.captureAllowed !== undefined
+                ? ` · Cam ${activeSample.captureAllowed ? 'OK' : 'Hold'}`
+                : ''}
             </div>
           </article>
         </div>
@@ -171,6 +198,7 @@ export function OverviewView() {
             pitchDeg={activeSample?.pitchDeg ?? 0}
             yawDeg={activeSample?.yawDeg ?? 0}
             nadirTiltDeg={activeSample?.nadirTiltDeg ?? 0}
+            hasImuSignal={activeSample?.hasImuSignal ?? true}
           />
         </article>
 

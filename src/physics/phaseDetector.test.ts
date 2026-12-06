@@ -63,4 +63,31 @@ describe('Flight Phase State Machine & Alerts', () => {
     expect(codes).toContain('HIGH_NADIR_TILT');
     expect(codes).toContain('HIGH_PACKET_LOSS');
   });
+
+  it('uses 5v-hexstar thresholds cleanly without false 9V alarms at 4.59 V', () => {
+    const packets = buildSimulatedFlightPackets();
+    const okSample = deriveTelemetrySample(
+      {
+        ...packets[10],
+        vbatV: 4.59,
+        captureAllowed: true,
+        axG: 0,
+        ayG: 0,
+        azG: 0,
+        sourceFormat: 'hexstar-api',
+      },
+      null,
+      DEFAULT_REFERENCE_P0_HPA,
+      packets[0].cansatMs,
+      GROUND_STATION_COORDS,
+    );
+    const noAlerts = evaluateSampleAlerts(okSample, 'PREFLIGHT', 0, new Set(), '5v-hexstar');
+    expect(noAlerts).toHaveLength(0);
+
+    const lowSample = { ...okSample, vbatV: 4.02, captureAllowed: false };
+    const alerts = evaluateSampleAlerts(lowSample, 'PREFLIGHT', 0, new Set(), '5v-hexstar');
+    const codes = alerts.map((a) => a.code);
+    expect(codes).toContain('LOW_VBAT_CRIT');
+    expect(codes).toContain('CAPTURE_BLOCKED_BAT');
+  });
 });

@@ -13,6 +13,8 @@ function formatMissionClock(sec: number): string {
 
 export function TopBar({ onOpenConnect }: TopBarProps) {
   const adapterMode = useMissionStore((s) => s.adapterMode);
+  const batteryProfile = useMissionStore((s) => s.batteryProfile);
+  const activeRunId = useMissionStore((s) => s.activeRunId);
   const packetStats = useMissionStore((s) => s.packetStats);
   const framesCount = useMissionStore((s) => s.frames.length);
   const activeSample = useMissionStore(selectActiveSample);
@@ -22,10 +24,18 @@ export function TopBar({ onOpenConnect }: TopBarProps) {
     totalExpected > 0 ? ((packetStats.dropped / totalExpected) * 100).toFixed(1) : '0.0';
 
   const vbat = activeSample?.vbatV ?? 0;
-  const vbatTone = vbat === 0 ? 'info' : vbat < 7.0 ? 'crit' : vbat < 7.6 ? 'warn' : 'ok';
+  const warnV = batteryProfile === '5v-hexstar' ? 4.4 : 7.6;
+  const critV = batteryProfile === '5v-hexstar' ? 4.1 : 7.0;
+  const vbatTone = vbat === 0 ? 'info' : vbat < critV ? 'crit' : vbat < warnV ? 'warn' : 'ok';
 
-  const rssi = activeSample?.rssiDbm ?? -99;
-  const rssiTone = rssi > -85 ? 'ok' : rssi > -98 ? 'warn' : 'crit';
+  const rssi = activeSample?.rssiDbm ?? null;
+  const rssiTone =
+    rssi === null ? 'info' : rssi > -85 ? 'ok' : rssi > -98 ? 'warn' : 'crit';
+
+  const isEpochClock = (activeSample?.cansatMs ?? 0) > 1_600_000_000_000;
+  const wallClock = isEpochClock && activeSample
+    ? new Date(activeSample.cansatMs).toLocaleTimeString('en-GB', { hour12: false })
+    : null;
 
   const wifiPct = activeSample?.camTransferPct ?? 0;
   const sourceLabel =
@@ -62,6 +72,7 @@ export function TopBar({ onOpenConnect }: TopBarProps) {
           <span className="pill info" title="Active telemetry source">
             <span className="pill-dot" aria-hidden="true" />
             {sourceLabel}
+            {activeRunId ? ` · ${activeRunId}` : ''}
           </span>
 
           <span className="pill phase">
@@ -69,13 +80,19 @@ export function TopBar({ onOpenConnect }: TopBarProps) {
           </span>
 
           <span className="pill" aria-label="Mission elapsed time">
-            {formatMissionClock(activeSample?.missionTimeSec ?? 0)}
+            {wallClock
+              ? `${wallClock} (${formatMissionClock(activeSample?.missionTimeSec ?? 0)})`
+              : formatMissionClock(activeSample?.missionTimeSec ?? 0)}
           </span>
 
           <span className={`pill ${rssiTone}`}>
             <Radio size={14} aria-hidden="true" />
-            {activeSample ? `${rssi} dBm · ${activeSample.snrDb.toFixed(1)} dB` : 'No LoRa'} ·{' '}
-            {lossPct}% loss
+            {!activeSample
+              ? 'No LoRa'
+              : rssi === null
+                ? 'Radio: Direct / N/A'
+                : `${rssi} dBm · ${activeSample.snrDb !== null ? `${activeSample.snrDb.toFixed(1)} dB` : '--'}`}{' '}
+            · {lossPct}% loss
           </span>
 
           <span className={`pill ${framesCount > 0 || wifiPct > 0 ? 'ok' : 'info'}`}>
@@ -87,7 +104,9 @@ export function TopBar({ onOpenConnect }: TopBarProps) {
 
           <span className={`pill ${vbatTone}`}>
             <Battery size={14} aria-hidden="true" />
-            {activeSample ? `${vbat.toFixed(2)} V` : '-- V'}
+            {activeSample
+              ? `${vbat.toFixed(2)} V${activeSample.batteryPercent !== undefined ? ` · ${activeSample.batteryPercent.toFixed(0)}%` : ''}`
+              : '-- V'}
           </span>
 
           <button

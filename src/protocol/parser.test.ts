@@ -3,6 +3,7 @@ import {
   computeXorChecksumHex,
   formatTelemetryCsvLine,
   parseTelemetryLine,
+  parseTelemetryPayload,
 } from './parser';
 import type { RawTelemetryPacket } from './types';
 
@@ -89,5 +90,74 @@ describe('Telemetry Wire Protocol Parser', () => {
     const res = parseTelemetryLine(`${badBody}*${computeXorChecksumHex(badBody)}`);
     expect(res.ok).toBe(false);
     expect(parseTelemetryLine('GARBAGE_LINE').ok).toBe(false);
+  });
+
+  it('parses real Hexstar Live API JSON envelope with nullable rssi/snr and battery metadata', () => {
+    const envelope = JSON.stringify({
+      run: '6717eb73',
+      seq: 1675,
+      events: [
+        {
+          type: 'telemetry',
+          record: {
+            time: 1796575757671,
+            temperature: 23.5,
+            pressure: 1012.85,
+            altitude: 3.92,
+            gx: 0,
+            gy: 0,
+            gz: 0,
+            ax: 0,
+            ay: 0,
+            az: 0,
+            latitude: 0,
+            longitude: 0,
+            humidity: 49,
+            batteryVoltage: 4.59,
+            rssi: null,
+            snr: null,
+            batteryPercent: 92,
+            raw: '23.50,1012.85,3.92,0.00,0.00,0.00,0.00,0.00,0.00,0.000000,0.000000,49.00,4.59',
+          },
+          battery: {
+            voltage: 4.59,
+            percentOfNominal: 91.8,
+            captureAllowed: true,
+          },
+          telemetryCount: 14,
+          seq: 1675,
+        },
+      ],
+    });
+
+    const res = parseTelemetryPayload(envelope, 1796575758000, 0, 1);
+    expect(res.errors).toHaveLength(0);
+    expect(res.runId).toBe('6717eb73');
+    expect(res.packets).toHaveLength(1);
+    const pkt = res.packets[0];
+    expect(pkt.seq).toBe(1675);
+    expect(pkt.tempDhtC).toBeCloseTo(23.5, 2);
+    expect(pkt.pressureHpa).toBeCloseTo(1012.85, 2);
+    expect(pkt.onboardAltitudeM).toBeCloseTo(3.92, 2);
+    expect(pkt.vbatV).toBeCloseTo(4.59, 2);
+    expect(pkt.batteryPercent).toBeCloseTo(91.8, 1);
+    expect(pkt.captureAllowed).toBe(true);
+    expect(pkt.rssiDbm).toBeNull();
+    expect(pkt.snrDb).toBeNull();
+    expect(pkt.sourceFormat).toBe('hexstar-api');
+  });
+
+  it('parses raw 13-column Hexstar CSV line verbatim', () => {
+    const raw13 = '23.50,1012.85,3.92,0.00,0.00,0.00,0.00,0.00,0.00,0.000000,0.000000,49.00,4.59';
+    const parsed = parseTelemetryLine(raw13, 1796575758000, 0, 88);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.packet.seq).toBe(88);
+      expect(parsed.packet.pressureHpa).toBeCloseTo(1012.85, 2);
+      expect(parsed.packet.rhPercent).toBeCloseTo(49.0, 1);
+      expect(parsed.packet.vbatV).toBeCloseTo(4.59, 2);
+      expect(parsed.packet.rssiDbm).toBeNull();
+      expect(parsed.packet.sourceFormat).toBe('hexstar-csv');
+    }
   });
 });

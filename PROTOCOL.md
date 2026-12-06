@@ -89,3 +89,32 @@ When connected to the ESP32-CAM softAP or shared field router, the dashboard pol
 
 - **microSD Photos:** Name files `IMG_<cansatMs>ms.jpg` (e.g., `IMG_88500ms.jpg`) or import any `.jpg/.png` batch — the dashboard matches each image to the nearest telemetry packet using `cansatMs + clockOffsetMs`.
 - **ERA5 Weather Baseline:** Import `.json` or `.csv` with fields `tempC, rhPercent, pressureHpa, windSpeedMs, windDirDeg, lapseRateCPerKm`.
+
+---
+
+## 5. Hexstar Ground-Station Live API & 13-Column Kit Format
+
+The dashboard natively ingests both the Hexstar cloud JSON envelope (`/api/ground-station/live?after=<seq>`) and the kit’s raw 13-column CSV (`record.raw`):
+
+### 13-Column Raw CSV Order
+```text
+tempC,pressureHpa,altitudeM,gx,gy,gz,ax,ay,az,latitude,longitude,humidityPct,batteryVoltage
+```
+Example:
+```text
+23.50,1012.85,3.92,0.00,0.00,0.00,0.00,0.00,0.00,0.000000,0.000000,49.00,4.59
+```
+
+### Hexstar Calibration Rules Applied Automatically
+- **5 V Nominal Battery Rail:** Switches automatically to the `5v-hexstar` profile (`4.40 V` warn, `4.10 V` critical) and tracks `batteryPercent` + `captureAllowed`.
+- **GPS `(0, 0)` Guard:** Coordinates near `(0, 0)` are held as `GPS: Acquiring fix` without plotting off West Africa.
+- **IMU `(0, 0, 0)` Guard:** Zero-vector accelerometer readings (`|a| < 0.05 g`) report `IMU: Standby` instead of a false `90°` tilt alarm.
+- **Nullable Radio Metrics:** `rssi: null` / `snr: null` display cleanly as `Direct / N/A`.
+
+### Laptop A Live Bridge
+Run alongside the signed-in Hexstar browser tab on Laptop A to stream packets to `ws://127.0.0.1:8765` and archive every run to `logs/hexstar-run-*.jsonl`:
+
+```bash
+HEXSTAR_COOKIE="paste-cookie-header-here" npm run bridge
+```
+

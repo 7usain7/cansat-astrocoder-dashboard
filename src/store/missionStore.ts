@@ -21,9 +21,10 @@ import {
   evaluateSampleAlerts,
   type PhaseTrackerState,
 } from '../physics/phaseDetector';
-import { parseTelemetryLine } from '../protocol/parser';
+import { parseTelemetryPayload } from '../protocol/parser';
 import type {
   AdapterMode,
+  BatteryProfile,
   CameraFrame,
   ConnectionStatus,
   DerivedTelemetrySample,
@@ -45,6 +46,8 @@ export interface MissionState {
   connectionStatus: ConnectionStatus;
   simPlaying: boolean;
   simSpeed: 1 | 2 | 5;
+  batteryProfile: BatteryProfile;
+  activeRunId: string | null;
   referenceP0Hpa: number;
   clockOffsetMs: number;
   missionStartCansatMs: number | null;
@@ -68,6 +71,8 @@ export interface MissionState {
   setConnectionStatus: (status: ConnectionStatus) => void;
   setSimPlaying: (playing: boolean) => void;
   setSimSpeed: (speed: 1 | 2 | 5) => void;
+  setBatteryProfile: (profile: BatteryProfile) => void;
+  tareGroundQnh: () => number | null;
   setCursorIndex: (index: number | null) => void;
   stepCursor: (delta: number) => void;
   setSelectedFrameId: (id: string | null) => void;
@@ -133,6 +138,8 @@ export const useMissionStore = create<MissionState>((set, get) => ({
   connectionStatus: { state: 'disconnected', detail: 'Initializing...' },
   simPlaying: true,
   simSpeed: 2,
+  batteryProfile: '9v-raw',
+  activeRunId: null,
   referenceP0Hpa: DEFAULT_REFERENCE_P0_HPA,
   clockOffsetMs: 0,
   missionStartCansatMs: null,
@@ -152,10 +159,21 @@ export const useMissionStore = create<MissionState>((set, get) => ({
   criticalAnnouncement: '',
 
   setActiveView: (activeView) => set({ activeView }),
-  setAdapterMode: (adapterMode) => set({ adapterMode }),
+  setAdapterMode: (adapterMode) =>
+    set({
+      adapterMode,
+      ...(adapterMode === 'simulation' ? { batteryProfile: '9v-raw' as const } : {}),
+    }),
   setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
   setSimPlaying: (simPlaying) => set({ simPlaying }),
   setSimSpeed: (simSpeed) => set({ simSpeed }),
+  setBatteryProfile: (batteryProfile) => set({ batteryProfile }),
+  tareGroundQnh: () => {
+    const active = selectActiveSample(get());
+    if (!active) return null;
+    get().recomputeDerivedWithP0(active.pressureHpa);
+    return active.pressureHpa;
+  },
 
   setCursorIndex: (index) => {
     const total = get().samples.length;
@@ -218,6 +236,8 @@ export const useMissionStore = create<MissionState>((set, get) => ({
     let missionStartMs = state.missionStartCansatMs;
     let tracker = state.phaseTracker;
     let lastSeq = state.lastSeq;
+    let batteryProfile = state.batteryProfile;
+    let activeRunId = state.activeRunId;
     const nextSamples = state.samples.slice();
     const nextRawLines = state.rawLines.slice();
     const nextAlerts = state.alerts.slice();
@@ -229,75 +249,102 @@ export const useMissionStore = create<MissionState>((set, get) => ({
     let criticalAnnouncement = state.criticalAnnouncement;
 
     for (const entry of entries) {
-      const res = parseTelemetryLine(entry.line, entry.rxMs, state.clockOffsetMs);
-      if (!res.ok) {
-        rejected += 1;
-        if (res.kind === 'crc-error') stats.checksumErrors += 1;
-        else stats.parseErrors += 1;
+      const fallbackSeq = (lastSeq ?? 0) + 1;
+      const res = parseTelemetryPayload(
+        entry.line,
+        entry.rxMs,
+        state.clockOffsetMs,
+        fallbackSeq,
+      );
 
-        nextRawLines.push({
-          id: `raw-${entry.rxMs}-${nextRawLines.length}-${Math.random().toString(36).slice(2, 6)}`,
-          timestampMs: entry.rxMs,
-          line: entry.line,
-          status: res.kind,
-          detail: res.reason,
-        });
+      if (res.runId) {
+        activeRunId = res.runId;
+      }
+
+      if (res.errors.length > 0 && res.packets.length === 0) {
+        rejected += res.errors.length;
+        for (const err of res.errors) {
+          if (err.kind === 'crc-error') stats.checksumErrors += 1;
+          else stats.parseErrors += 1;
+
+          nextRawLines.push({
+            id: `raw-${entry.rxMs}-${nextRawLines.length}-${Math.random().toString(36).slice(2, 6)}`,
+            timestampMs: entry.rxMs,
+            line: entry.line,
+            status: err.kind,
+            detail: err.reason,
+          });
+        }
         continue;
       }
 
-      accepted += 1;
-      const pkt = res.packet;
-      if (missionStartMs === null) {
-        missionStartMs = pkt.cansatMs;
-      }
-
-      if (lastSeq !== null && pkt.seq > lastSeq + 1) {
-        stats.dropped += pkt.seq - lastSeq - 1;
-      }
-      lastSeq = pkt.seq;
-      stats.received += 1;
-
-      const prevSample = nextSamples.length > 0 ? nextSamples[nextSamples.length - 1] : null;
-      const derived = deriveTelemetrySample(
-        pkt,
-        prevSample,
-        state.referenceP0Hpa,
-        missionStartMs,
-        GROUND_STATION_COORDS,
-      );
-
-      const prevPhase = tracker.phase;
-      tracker = advancePhaseTracker(derived, tracker);
-      derived.phase = tracker.phase;
-
-      if (prevSample && pkt.cansatMs > prevSample.cansatMs) {
-        const dtSec = (pkt.cansatMs - prevSample.cansatMs) / 1000;
-        if (dtSec > 0) stats.packetRateHz = Number((1 / dtSec).toFixed(1));
-      }
-      stats.lastRxAtMs = entry.rxMs;
-
-      const totalExpected = stats.received + stats.dropped;
-      const lossPct = totalExpected > 0 ? (stats.dropped / totalExpected) * 100 : 0;
-
-      const newAlerts = evaluateSampleAlerts(derived, prevPhase, lossPct, activeCodes);
-      for (const a of newAlerts) {
-        activeCodes.add(a.code);
-        nextAlerts.unshift(a);
-        if (a.severity === 'critical') {
-          criticalAnnouncement = a.message;
-        } else if (a.code.startsWith('PHASE_')) {
-          announcement = a.message;
+      for (const pkt of res.packets) {
+        accepted += 1;
+        if (missionStartMs === null) {
+          missionStartMs = pkt.cansatMs;
         }
-      }
 
-      nextSamples.push(derived);
-      nextRawLines.push({
-        id: `raw-${pkt.seq}-${entry.rxMs}-${nextRawLines.length}`,
-        timestampMs: entry.rxMs,
-        line: entry.line,
-        status: 'ok',
-        seq: pkt.seq,
-      });
+        if (
+          (pkt.sourceFormat === 'hexstar-api' || pkt.sourceFormat === 'hexstar-csv') &&
+          pkt.vbatV <= 5.6
+        ) {
+          batteryProfile = '5v-hexstar';
+        }
+
+        if (lastSeq !== null && pkt.seq > lastSeq + 1) {
+          stats.dropped += pkt.seq - lastSeq - 1;
+        }
+        lastSeq = pkt.seq;
+        stats.received += 1;
+
+        const prevSample = nextSamples.length > 0 ? nextSamples[nextSamples.length - 1] : null;
+        const derived = deriveTelemetrySample(
+          pkt,
+          prevSample,
+          state.referenceP0Hpa,
+          missionStartMs,
+          GROUND_STATION_COORDS,
+        );
+
+        const prevPhase = tracker.phase;
+        tracker = advancePhaseTracker(derived, tracker);
+        derived.phase = tracker.phase;
+
+        if (prevSample && pkt.cansatMs > prevSample.cansatMs) {
+          const dtSec = (pkt.cansatMs - prevSample.cansatMs) / 1000;
+          if (dtSec > 0) stats.packetRateHz = Number((1 / dtSec).toFixed(1));
+        }
+        stats.lastRxAtMs = entry.rxMs;
+
+        const totalExpected = stats.received + stats.dropped;
+        const lossPct = totalExpected > 0 ? (stats.dropped / totalExpected) * 100 : 0;
+
+        const newAlerts = evaluateSampleAlerts(
+          derived,
+          prevPhase,
+          lossPct,
+          activeCodes,
+          batteryProfile,
+        );
+        for (const a of newAlerts) {
+          activeCodes.add(a.code);
+          nextAlerts.unshift(a);
+          if (a.severity === 'critical') {
+            criticalAnnouncement = a.message;
+          } else if (a.code.startsWith('PHASE_')) {
+            announcement = a.message;
+          }
+        }
+
+        nextSamples.push(derived);
+        nextRawLines.push({
+          id: `raw-${pkt.seq}-${entry.rxMs}-${nextRawLines.length}`,
+          timestampMs: entry.rxMs,
+          line: pkt.rawLine ?? entry.line,
+          status: 'ok',
+          seq: pkt.seq,
+        });
+      }
     }
 
     const boundedSamples =
@@ -313,6 +360,8 @@ export const useMissionStore = create<MissionState>((set, get) => ({
       missionStartCansatMs: missionStartMs,
       phaseTracker: tracker,
       lastSeq,
+      batteryProfile,
+      activeRunId,
       samples: boundedSamples,
       rawLines: boundedRaw,
       alerts: nextAlerts.slice(0, 100),
@@ -351,6 +400,7 @@ export const useMissionStore = create<MissionState>((set, get) => ({
   resetMissionData: () =>
     set({
       missionStartCansatMs: null,
+      activeRunId: null,
       phaseTracker: createPhaseTrackerState(),
       samples: [],
       cursorIndex: null,

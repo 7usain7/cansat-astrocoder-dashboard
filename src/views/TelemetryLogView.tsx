@@ -40,7 +40,9 @@ export function TelemetryLogView() {
   );
 
   const sorted = filtered.slice().sort((a, b) => {
-    const diff = a[sortKey] - b[sortKey];
+    const av = sortKey === 'rssiDbm' ? (a.rssiDbm ?? -999) : a[sortKey];
+    const bv = sortKey === 'rssiDbm' ? (b.rssiDbm ?? -999) : b[sortKey];
+    const diff = av - bv;
     return sortAsc ? diff : -diff;
   });
 
@@ -218,7 +220,7 @@ export function TelemetryLogView() {
                     <td data-label="VPD">{s.vpdHpa.toFixed(2)}</td>
                     <td data-label="Tilt">{s.nadirTiltDeg.toFixed(1)}°</td>
                     <td data-label="Vbat">{s.vbatV.toFixed(2)} V</td>
-                    <td data-label="RSSI">{s.rssiDbm} dBm</td>
+                    <td data-label="RSSI">{s.rssiDbm === null ? '--' : `${s.rssiDbm} dBm`}</td>
                   </tr>
                 );
               })}
@@ -248,7 +250,7 @@ export function TelemetryLogView() {
           }}
         >
           <input
-            aria-label="Test LoRa CSV or JSON telemetry packet"
+            aria-label="Test LoRa CSV, Hexstar 13-col CSV, or JSON telemetry packet"
             className="input mono"
             style={{ flex: 1, minWidth: '260px', fontSize: '0.78rem' }}
             value={injectorText}

@@ -1,5 +1,6 @@
 import type {
   AlertSeverity,
+  BatteryProfile,
   DerivedTelemetrySample,
   FlightAlert,
   MissionPhase,
@@ -107,6 +108,7 @@ export function evaluateSampleAlerts(
   prevPhase: MissionPhase,
   packetLossPct: number,
   activeCodes: ReadonlySet<string>,
+  batteryProfile: BatteryProfile = '9v-raw',
 ): FlightAlert[] {
   const created: FlightAlert[] = [];
 
@@ -121,24 +123,57 @@ export function evaluateSampleAlerts(
     );
   }
 
-  if (sample.vbatV < 7.0 && !activeCodes.has('LOW_VBAT_CRIT')) {
-    created.push(
-      makeAlert(
-        'critical',
-        'LOW_VBAT_CRIT',
-        `9 V battery critically low (${sample.vbatV.toFixed(2)} V). 5 V regulator brownout risk.`,
-        sample,
-      ),
-    );
-  } else if (sample.vbatV < 7.6 && !activeCodes.has('LOW_VBAT_WARN')) {
-    created.push(
-      makeAlert(
-        'warn',
-        'LOW_VBAT_WARN',
-        `9 V battery sagging (${sample.vbatV.toFixed(2)} V).`,
-        sample,
-      ),
-    );
+  if (batteryProfile === '5v-hexstar') {
+    if (sample.vbatV < 4.1 && !activeCodes.has('LOW_VBAT_CRIT')) {
+      created.push(
+        makeAlert(
+          'critical',
+          'LOW_VBAT_CRIT',
+          `5 V rail critically low (${sample.vbatV.toFixed(2)} V). Brownout & capture cutoff risk.`,
+          sample,
+        ),
+      );
+    } else if (sample.vbatV < 4.4 && !activeCodes.has('LOW_VBAT_WARN')) {
+      created.push(
+        makeAlert(
+          'warn',
+          'LOW_VBAT_WARN',
+          `5 V rail sagging (${sample.vbatV.toFixed(2)} V).`,
+          sample,
+        ),
+      );
+    }
+
+    if (sample.captureAllowed === false && !activeCodes.has('CAPTURE_BLOCKED_BAT')) {
+      created.push(
+        makeAlert(
+          'warn',
+          'CAPTURE_BLOCKED_BAT',
+          `Kit flagged captureAllowed=false at ${sample.vbatV.toFixed(2)} V.`,
+          sample,
+        ),
+      );
+    }
+  } else {
+    if (sample.vbatV < 7.0 && !activeCodes.has('LOW_VBAT_CRIT')) {
+      created.push(
+        makeAlert(
+          'critical',
+          'LOW_VBAT_CRIT',
+          `9 V battery critically low (${sample.vbatV.toFixed(2)} V). 5 V regulator brownout risk.`,
+          sample,
+        ),
+      );
+    } else if (sample.vbatV < 7.6 && !activeCodes.has('LOW_VBAT_WARN')) {
+      created.push(
+        makeAlert(
+          'warn',
+          'LOW_VBAT_WARN',
+          `9 V battery sagging (${sample.vbatV.toFixed(2)} V).`,
+          sample,
+        ),
+      );
+    }
   }
 
   if (sample.phase === 'DESCENT' && sample.altitudeM > 25) {
@@ -163,7 +198,7 @@ export function evaluateSampleAlerts(
       );
     }
 
-    if (sample.nadirTiltDeg > 15 && !activeCodes.has('HIGH_NADIR_TILT')) {
+    if (sample.hasImuSignal && sample.nadirTiltDeg > 15 && !activeCodes.has('HIGH_NADIR_TILT')) {
       created.push(
         makeAlert(
           'warn',
@@ -175,7 +210,11 @@ export function evaluateSampleAlerts(
     }
   }
 
-  if (Math.abs(sample.dhtBmpDeltaC) > 4.0 && !activeCodes.has('THERMAL_SENSOR_DRIFT')) {
+  if (
+    sample.hasSeparateBmpTemp &&
+    Math.abs(sample.dhtBmpDeltaC) > 4.0 &&
+    !activeCodes.has('THERMAL_SENSOR_DRIFT')
+  ) {
     created.push(
       makeAlert(
         'warn',

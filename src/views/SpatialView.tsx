@@ -55,19 +55,28 @@ export function SpatialView() {
             pitchDeg={activeSample?.pitchDeg ?? 0}
             yawDeg={activeSample?.yawDeg ?? 0}
             nadirTiltDeg={activeSample?.nadirTiltDeg ?? 0}
+            hasImuSignal={activeSample?.hasImuSignal ?? true}
           />
 
           <div className="kpi-grid" style={{ marginTop: '12px', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
             <div className="kpi-card" style={{ padding: '10px 12px' }}>
               <span className="muted" style={{ fontSize: '0.74rem' }}>Roll / Pitch</span>
               <strong className="mono">
-                {activeSample ? `${activeSample.rollDeg.toFixed(1)}° / ${activeSample.pitchDeg.toFixed(1)}°` : '--'}
+                {!activeSample
+                  ? '--'
+                  : !activeSample.hasImuSignal
+                    ? 'Standby'
+                    : `${activeSample.rollDeg.toFixed(1)}° / ${activeSample.pitchDeg.toFixed(1)}°`}
               </strong>
             </div>
             <div className="kpi-card" style={{ padding: '10px 12px' }}>
               <span className="muted" style={{ fontSize: '0.74rem' }}>Nadir Tilt</span>
-              <strong className="mono" style={{ color: (activeSample?.nadirTiltDeg ?? 0) > 15 ? 'var(--crit)' : 'var(--ok)' }}>
-                {activeSample ? `${activeSample.nadirTiltDeg.toFixed(1)}°` : '--'}
+              <strong className="mono" style={{ color: !activeSample?.hasImuSignal ? 'var(--muted)' : (activeSample?.nadirTiltDeg ?? 0) > 15 ? 'var(--crit)' : 'var(--ok)' }}>
+                {!activeSample
+                  ? '--'
+                  : !activeSample.hasImuSignal
+                    ? 'Standby'
+                    : `${activeSample.nadirTiltDeg.toFixed(1)}°`}
               </strong>
             </div>
             <div className="kpi-card" style={{ padding: '10px 12px' }}>
@@ -86,7 +95,9 @@ export function SpatialView() {
               <h2 className="panel-title">GPS Descent Trajectory &amp; Mangrove Beds</h2>
             </div>
             <span className="mono muted" style={{ fontSize: '0.76rem' }}>
-              {activeSample ? `${activeSample.lat.toFixed(5)}°N, ${activeSample.lon.toFixed(5)}°E · ${activeSample.gpsSats} sats` : 'No GPS fix'}
+              {activeSample && activeSample.hasGpsFix
+                ? `${activeSample.lat.toFixed(5)}°N, ${activeSample.lon.toFixed(5)}°E · ${activeSample.gpsSats} sats`
+                : 'GPS: Acquiring fix'}
             </span>
           </div>
           <DropMap samples={visibleSamples} activeSample={activeSample} />
