@@ -1,0 +1,30 @@
+@media print {
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --bg-elevated: #f8fafc;
+    --panel: #ffffff;
+    --edge: #cbd5e1;
+    --edge-strong: #94a3b8;
+    --text: #0f172a;
+    --muted: #475569;
+  }
+
+  body {
+    background: #ffffff;
+    color: #0f172a;
+  }
+
+  .top-bar-actions,
+  .replay-bar,
+  .view-nav-wrap,
+  .no-print {
+    display: none !important;
+  }
+
+  .panel,
+  .kpi-card {
+    break-inside: avoid;
+    border-color: #cbd5e1;
+  }
+}

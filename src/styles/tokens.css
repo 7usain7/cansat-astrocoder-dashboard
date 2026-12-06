@@ -1,0 +1,25 @@
+:root {
+  color-scheme: dark;
+  --bg: #090f1b;
+  --bg-elevated: #0e1726;
+  --panel: #111a2b;
+  --panel-hover: #172237;
+  --panel-inset: #0b1322;
+  --edge: #28344a;
+  --edge-strong: #37435a;
+  --text: #ecf0f7;
+  --muted: #a8b5ca;
+  --accent: #e92742;
+  --accent-bright: #ff3750;
+  --accent-soft: #ff8c9e;
+  --ok: #2dd4bf;
+  --warn: #fbbf24;
+  --crit: #ff3750;
+  --info: #38bdf8;
+  --radius: 14px;
+  --radius-sm: 8px;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  accent-color: var(--accent-bright);
+  scrollbar-color: #394864 #0e1726;
+}
