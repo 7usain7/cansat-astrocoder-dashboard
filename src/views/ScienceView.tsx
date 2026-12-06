@@ -14,7 +14,7 @@ import {
   calcVpdHpa,
   calcWaterVapourPressureHpa,
 } from '../physics/atmosphere';
-import { selectVisibleSamples, useMissionStore } from '../store/missionStore';
+import { useMissionStore, useVisibleSamples } from '../store/missionStore';
 
 const TOOLTIP_STYLE = {
   backgroundColor: '#0e1726',
@@ -25,7 +25,7 @@ const TOOLTIP_STYLE = {
 };
 
 export function ScienceView() {
-  const visibleSamples = useMissionStore(selectVisibleSamples);
+  const visibleSamples = useVisibleSamples();
   const era5 = useMissionStore((s) => s.era5);
   const setEra5 = useMissionStore((s) => s.setEra5);
 

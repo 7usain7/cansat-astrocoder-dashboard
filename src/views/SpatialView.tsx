@@ -13,13 +13,13 @@ import { CanSat3D } from '../components/CanSat3D';
 import { DropMap } from '../components/DropMap';
 import {
   selectActiveSample,
-  selectVisibleSamples,
   useMissionStore,
+  useVisibleSamples,
 } from '../store/missionStore';
 import { lttbDecimate } from '../utils/decimate';
 
 export function SpatialView() {
-  const visibleSamples = useMissionStore(selectVisibleSamples);
+  const visibleSamples = useVisibleSamples();
   const activeSample = useMissionStore(selectActiveSample);
 
   const decimated = lttbDecimate(

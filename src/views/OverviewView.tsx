@@ -6,12 +6,12 @@ import { TelemetryCharts } from '../components/TelemetryCharts';
 import { calcVpdHpa } from '../physics/atmosphere';
 import {
   selectActiveSample,
-  selectVisibleSamples,
   useMissionStore,
+  useVisibleSamples,
 } from '../store/missionStore';
 
 export function OverviewView() {
-  const visibleSamples = useMissionStore(selectVisibleSamples);
+  const visibleSamples = useVisibleSamples();
   const activeSample = useMissionStore(selectActiveSample);
   const frames = useMissionStore((s) => s.frames);
   const alerts = useMissionStore((s) => s.alerts);

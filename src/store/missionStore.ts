@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import {
   DEFAULT_ERA5_PROFILE,
@@ -399,11 +400,30 @@ export function selectActiveSample(state: MissionState): DerivedTelemetrySample 
   return state.samples[state.samples.length - 1];
 }
 
+let cachedSamplesRef: DerivedTelemetrySample[] | null = null;
+let cachedCursorVal: number | null = null;
+let cachedVisibleSlice: DerivedTelemetrySample[] = [];
+
 export function selectVisibleSamples(state: MissionState): DerivedTelemetrySample[] {
-  if (state.cursorIndex !== null) {
-    return state.samples.slice(0, state.cursorIndex + 1);
+  if (state.cursorIndex === null) {
+    return state.samples;
   }
-  return state.samples;
+  if (cachedSamplesRef === state.samples && cachedCursorVal === state.cursorIndex) {
+    return cachedVisibleSlice;
+  }
+  cachedSamplesRef = state.samples;
+  cachedCursorVal = state.cursorIndex;
+  cachedVisibleSlice = state.samples.slice(0, state.cursorIndex + 1);
+  return cachedVisibleSlice;
+}
+
+export function useVisibleSamples(): DerivedTelemetrySample[] {
+  const samples = useMissionStore((s) => s.samples);
+  const cursorIndex = useMissionStore((s) => s.cursorIndex);
+  return useMemo(
+    () => (cursorIndex !== null ? samples.slice(0, cursorIndex + 1) : samples),
+    [samples, cursorIndex],
+  );
 }
 
 export function getBedCoverageStats(positions: MangroveBedPosition[]): {
