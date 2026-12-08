@@ -323,9 +323,11 @@ export function ConnectionDialog({
                 </button>
               </div>
               <p className="muted" style={{ fontSize: '0.82rem', marginTop: '8px' }}>
-                Laptop A Hexstar Bridge: run{' '}
-                <code>HEXSTAR_COOKIE=&quot;...&quot; node scripts/hexstar-bridge.mjs</code> and connect to{' '}
-                <code>ws://localhost:8765</code>.
+                Laptop A Bridge (Hexstar + ESP32-CAM): run{' '}
+                <code>node scripts/hexstar-bridge.mjs</code> and connect to{' '}
+                <code>ws://localhost:8765</code>. ESP32-CAM frames can push to{' '}
+                <code>POST http://&lt;Laptop-A-IP&gt;:8765/upload-frame</code> or auto-poll via{' '}
+                <code>ESP32_CAM_URL=http://192.168.4.1/capture</code>.
               </p>
             </div>
 

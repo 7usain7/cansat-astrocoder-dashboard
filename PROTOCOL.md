@@ -78,10 +78,25 @@ Connect the ground-station script (Python/Node) to the dashboard via `ws://local
 
 ---
 
-## 3. ESP32-CAM Direct Wi-Fi HTTP Endpoint
+## 3. ESP32-CAM Live Wi-Fi Integration (Recommended: Via Local Bridge)
 
-When connected to the ESP32-CAM softAP or shared field router, the dashboard polls or triggers:
-- `GET http://192.168.4.1/capture` returning `image/jpeg` (CORS `Access-Control-Allow-Origin: *` enabled on ESP32-CAM HTTP response headers).
+Because `https://cansat-sable.vercel.app` is HTTPS, browsers block direct `http://192.168.x.x` fetches (Mixed Content). Route the ESP32-CAM through Laptop A’s local bridge (`scripts/hexstar-bridge.mjs`), which archives every JPEG to `logs/frames/` and pushes `image_complete` frames over `ws://localhost:8765`:
+
+- **Option 1A — ESP32-CAM HTTP Push (Best for Descent):**
+  - Flash `firmware/esp32_cam_uploader.ino` (saves every capture to microSD as `/IMG_<millis>ms.jpg` first, then `POST`s the JPEG to `http://<Laptop-A-IP>:8765/upload-frame` with header `X-Cansat-Ms`).
+  - The bridge prints Laptop A’s LAN push URL on startup.
+- **Option 1B — Bridge Polls ESP32-CAM `/capture` (Works with standard `CameraWebServer`):**
+  ```powershell
+  $env:ESP32_CAM_URL = 'http://192.168.4.1/capture'
+  node scripts/hexstar-bridge.mjs
+  ```
+- **Camera-Only Bench Test (no Hexstar cookie required):**
+  ```powershell
+  $env:CAM_ONLY = '1'
+  node scripts/hexstar-bridge.mjs
+  ```
+
+*(If running the dashboard locally on `http://localhost:5173`, you can also pull `GET http://192.168.4.1/capture` directly from **Connect / Import** with `Access-Control-Allow-Origin: *` enabled on the ESP32-CAM.)*
 
 ---
 

@@ -76,6 +76,7 @@ export interface MissionState {
   setCursorIndex: (index: number | null) => void;
   stepCursor: (delta: number) => void;
   setSelectedFrameId: (id: string | null) => void;
+  setReferenceImageUrl: (url: string) => void;
   setReferenceP0Hpa: (p0: number) => void;
   setClockOffsetMs: (offsetMs: number) => void;
   setEra5: (era5: Era5ReferenceProfile) => void;
@@ -194,6 +195,7 @@ export const useMissionStore = create<MissionState>((set, get) => ({
   },
 
   setSelectedFrameId: (selectedFrameId) => set({ selectedFrameId }),
+  setReferenceImageUrl: (referenceImageUrl) => set({ referenceImageUrl }),
   setReferenceP0Hpa: (p0) => {
     if (Number.isFinite(p0) && p0 > 800 && p0 < 1100) {
       get().recomputeDerivedWithP0(p0);
@@ -375,14 +377,47 @@ export const useMissionStore = create<MissionState>((set, get) => ({
 
   addFrame: (frame) =>
     set((state) => {
-      const exists = state.frames.some((f) => f.id === frame.id);
+      let enriched = frame;
+      if (
+        frame.matchedSeq === null &&
+        frame.altitudeM === 0 &&
+        state.samples.length > 0
+      ) {
+        const latest = state.samples[state.samples.length - 1];
+        const sameClockDomain =
+          Math.abs(latest.cansatMs - frame.cansatMs) < 3_600_000;
+        const matched = sameClockDomain
+          ? state.samples.reduce((best, cur) =>
+              Math.abs(cur.cansatMs - frame.cansatMs) <
+              Math.abs(best.cansatMs - frame.cansatMs)
+                ? cur
+                : best,
+            )
+          : latest;
+        const fp = calcCameraFootprintM(matched.altitudeM);
+        enriched = {
+          ...frame,
+          matchedSeq: matched.seq,
+          missionTimeSec: matched.missionTimeSec,
+          altitudeM: Number(matched.altitudeM.toFixed(1)),
+          nadirTiltDeg: Number(matched.nadirTiltDeg.toFixed(1)),
+          footprintWidthM: fp.widthM,
+          footprintHeightM: fp.heightM,
+          assessable: matched.hasImuSignal ? matched.nadirTiltDeg <= 15 : true,
+        };
+      }
+
+      const exists = state.frames.some((f) => f.id === enriched.id);
       const nextFrames = exists
-        ? state.frames.map((f) => (f.id === frame.id ? frame : f))
-        : [...state.frames, frame];
+        ? state.frames.map((f) => (f.id === enriched.id ? enriched : f))
+        : [...state.frames, enriched];
       return {
         frames: nextFrames,
-        selectedFrameId: state.selectedFrameId ?? frame.id,
-        lastAnnouncement: `Image received: ${frame.label} at ${frame.altitudeM.toFixed(0)} m`,
+        selectedFrameId:
+          enriched.source === 'wifi-live'
+            ? enriched.id
+            : (state.selectedFrameId ?? enriched.id),
+        lastAnnouncement: `Image received: ${enriched.label} at ${enriched.altitudeM.toFixed(0)} m`,
       };
     }),
 

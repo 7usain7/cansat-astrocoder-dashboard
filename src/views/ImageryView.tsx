@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ImagePlus } from 'lucide-react';
 import { ImageComparator } from '../components/ImageComparator';
 import { MangroveGapFlagger } from '../components/MangroveGapFlagger';
 import { useMissionStore } from '../store/missionStore';
@@ -9,6 +9,7 @@ export function ImageryView() {
   const selectedFrameId = useMissionStore((s) => s.selectedFrameId);
   const setSelectedFrameId = useMissionStore((s) => s.setSelectedFrameId);
   const referenceImageUrl = useMissionStore((s) => s.referenceImageUrl);
+  const setReferenceImageUrl = useMissionStore((s) => s.setReferenceImageUrl);
   const bedPositions = useMissionStore((s) => s.bedPositions);
   const updateBedPosition = useMissionStore((s) => s.updateBedPosition);
   const setCursorIndex = useMissionStore((s) => s.setCursorIndex);
@@ -16,6 +17,17 @@ export function ImageryView() {
 
   const [assessableOnly, setAssessableOnly] = useState(false);
   const [selectedBedId, setSelectedBedId] = useState<string | null>('B4');
+
+  const handleReferenceUpload = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setReferenceImageUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const visibleFrames = assessableOnly ? frames.filter((f) => f.assessable) : frames;
   const activeFrame =
@@ -36,6 +48,16 @@ export function ImageryView() {
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+            <label className="btn sm ghost" style={{ cursor: 'pointer' }}>
+              <ImagePlus size={14} aria-hidden="true" />
+              <span>Upload Reference Photo</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="visually-hidden"
+                onChange={(e) => handleReferenceUpload(e.target.files?.[0])}
+              />
+            </label>
             {activeFrame && (
               <>
                 <span className={`pill ${activeFrame.assessable ? 'ok' : 'warn'}`}>

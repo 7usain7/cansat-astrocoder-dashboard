@@ -39,6 +39,7 @@ function makePacket(seq: number, pHpa = 1016.2): RawTelemetryPacket {
 describe('Zustand Mission Store', () => {
   beforeEach(() => {
     useMissionStore.getState().resetMissionData();
+    useMissionStore.getState().setReferenceP0Hpa(1016.2);
   });
 
   it('tracks packet loss gaps and supports live-safe replay scrubbing', () => {
@@ -133,5 +134,40 @@ describe('Zustand Mission Store', () => {
     const newP0 = state.tareGroundQnh();
     expect(newP0).toBeCloseTo(1012.85, 2);
     expect(useMissionStore.getState().samples[0].altitudeM).toBeCloseTo(0, 3);
+  });
+
+  it('auto-pairs incoming ESP32-CAM Wi-Fi frames with telemetry and allows custom reference photo', () => {
+    const store = useMissionStore.getState();
+    store.ingestRawLines([
+      { line: formatTelemetryCsvLine(makePacket(10, 1004.2)), rxMs: 1700000005000 },
+    ]);
+
+    store.addFrame({
+      id: 'esp32-live-1',
+      label: 'ESP32-CAM Wi-Fi #1',
+      source: 'wifi-live',
+      cansatMs: 15000,
+      missionTimeSec: 0,
+      matchedSeq: null,
+      altitudeM: 0,
+      nadirTiltDeg: 0,
+      footprintWidthM: 0,
+      footprintHeightM: 0,
+      chunksReceived: 1,
+      chunksTotal: 1,
+      crcValid: true,
+      assessable: true,
+      imageUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+      capturedAtIso: new Date().toISOString(),
+    });
+
+    const next = useMissionStore.getState();
+    expect(next.selectedFrameId).toBe('esp32-live-1');
+    expect(next.frames[0].matchedSeq).toBe(10);
+    expect(next.frames[0].altitudeM).toBeGreaterThan(90);
+    expect(next.frames[0].footprintWidthM).toBeGreaterThan(90);
+
+    next.setReferenceImageUrl('data:image/png;base64,custom-ref');
+    expect(useMissionStore.getState().referenceImageUrl).toBe('data:image/png;base64,custom-ref');
   });
 });
