@@ -38,6 +38,7 @@ const PORT = Number(process.env.PORT || 8765);
 const POLL_MS = Math.max(200, Number(process.env.POLL_MS || 500));
 const ESP32_CAM_URL = process.env.ESP32_CAM_URL?.trim() || '';
 const ESP32_CAM_POLL_MS = Math.max(1000, Number(process.env.ESP32_CAM_POLL_MS || 3000));
+const ESP32_CAM_TIMEOUT_MS = Math.max(1500, Number(process.env.ESP32_CAM_TIMEOUT_MS || 5000));
 const CAM_ONLY = process.env.CAM_ONLY === '1' || process.env.CAM_ONLY === 'true';
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const LOG_DIR = path.resolve(process.cwd(), process.env.LOG_DIR?.trim() || 'logs');
@@ -457,7 +458,11 @@ function startBridge() {
     pollingCam = true;
     try {
       const res = await fetch(ESP32_CAM_URL, {
-        signal: AbortSignal.timeout(4000),
+        headers: {
+          Connection: 'close',
+          'Cache-Control': 'no-store',
+        },
+        signal: AbortSignal.timeout(ESP32_CAM_TIMEOUT_MS),
       });
       if (!res.ok) {
         console.warn(`[bridge] ESP32-CAM HTTP ${res.status} from ${ESP32_CAM_URL}`);
@@ -473,11 +478,14 @@ function startBridge() {
       if (buffer.length === 0) return;
 
       const headerMs = Number(res.headers.get('x-cansat-ms'));
+      const disposition = String(res.headers.get('content-disposition') || '');
+      const sdMatch = /filename="([^"]+)"/i.exec(disposition);
+      const sdTag = sdMatch?.[1] ? ` (${sdMatch[1]})` : '';
       publishCameraFrame({
         buffer,
         mimeType,
         cansatMs: Number.isFinite(headerMs) && headerMs > 0 ? headerMs : Date.now(),
-        label: `ESP32-CAM Poll #${framesReceived + 1}`,
+        label: `ESP32-CAM #${framesReceived + 1}${sdTag}`,
       });
     } catch (err) {
       console.warn('[bridge] ESP32-CAM poll error:', err instanceof Error ? err.message : String(err));
@@ -508,7 +516,9 @@ function startBridge() {
     }
 
     if (ESP32_CAM_URL) {
-      console.log(`[bridge] Polling ESP32-CAM ${ESP32_CAM_URL} every ${ESP32_CAM_POLL_MS} ms`);
+      console.log(
+        `[bridge] Polling ESP32-CAM ${ESP32_CAM_URL} every ${ESP32_CAM_POLL_MS} ms (timeout ${ESP32_CAM_TIMEOUT_MS} ms)`,
+      );
       void pollEsp32CamOnce();
       setInterval(() => {
         void pollEsp32CamOnce();
