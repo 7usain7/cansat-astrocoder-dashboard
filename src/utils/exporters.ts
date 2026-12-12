@@ -6,6 +6,7 @@ import type {
   MangroveBedPosition,
 } from '../protocol/types';
 import type { Era5Day, SurfaceDay } from '../adapters/weatherReference';
+import type { HexstarRecording } from '../adapters/hexstarRecording';
 
 export function triggerBrowserDownload(
   content: string,
@@ -146,6 +147,7 @@ export function buildMissionJsonBundle(payload: {
   exportedAtIso: string;
   referenceP0Hpa: number;
   era5: Era5ReferenceProfile;
+  recording?: HexstarRecording;
   regionalWeather?: { era5: Era5Day; nasaPower: SurfaceDay };
   samples: DerivedTelemetrySample[];
   frames: CameraFrame[];

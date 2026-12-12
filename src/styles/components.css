@@ -820,6 +820,32 @@
   color: var(--info);
 }
 
+.recording-folder, .recording-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.recording-folder, .recording-quality {
+  margin-block: 12px;
+}
+
+.recording-table tbody tr {
+  cursor: default;
+}
+
+.area-weather-note {
+  margin-block: 12px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--info);
+  line-height: 1.6;
+}
+
+.area-weather-note a {
+  color: var(--info);
+}
+
 .data-table tbody tr:hover {
   background: rgb(255 255 255 / 0.04);
 }

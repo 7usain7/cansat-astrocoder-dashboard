@@ -21,6 +21,7 @@ import { lttbDecimate } from '../utils/decimate';
 export function SpatialView() {
   const visibleSamples = useVisibleSamples();
   const activeSample = useMissionStore(selectActiveSample);
+  const bahrainBay = useMissionStore(s => s.recording?.simulatedBahrainBay);
 
   const decimated = lttbDecimate(
     visibleSamples,
@@ -91,8 +92,8 @@ export function SpatialView() {
         <article className="panel plate">
           <div className="panel-header">
             <div>
-              <span className="eyebrow">Ras Sanad / Tubli Bay, Bahrain</span>
-              <h2 className="panel-title">GPS Descent Trajectory &amp; Mangrove Beds</h2>
+              <span className="eyebrow">{bahrainBay ? 'Bahrain Bay, Manama' : 'Ras Sanad / Tubli Bay, Bahrain'}</span>
+              <h2 className="panel-title">{bahrainBay ? 'Simulated GPS descent trajectory' : 'GPS Descent Trajectory & Mangrove Beds'}</h2>
             </div>
             <span className="mono muted" style={{ fontSize: '0.76rem' }}>
               {activeSample && activeSample.hasGpsFix
@@ -100,7 +101,7 @@ export function SpatialView() {
                 : 'GPS: Acquiring fix'}
             </span>
           </div>
-          <DropMap samples={visibleSamples} activeSample={activeSample} />
+          <DropMap samples={visibleSamples} activeSample={activeSample} bahrainBay={bahrainBay} />
         </article>
       </div>
 

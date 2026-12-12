@@ -28,6 +28,7 @@ const TOOLTIP_STYLE = {
 
 export function ScienceView() {
   const visibleSamples = useVisibleSamples();
+  const recording = useMissionStore(s => s.recording);
   const era5 = useMissionStore((s) => s.era5);
   const setEra5 = useMissionStore((s) => s.setEra5);
   const followLatestEra5 = useMissionStore((s) => s.followLatestEra5);
@@ -71,15 +72,17 @@ export function ScienceView() {
   const avg = (fn: (s: (typeof blPool)[number]) => number) =>
     blPool.length > 0 ? blPool.reduce((acc, s) => acc + fn(s), 0) / blPool.length : 0;
 
-  const blTemp = avg((s) => s.tempDhtC);
-  const blRh = avg((s) => s.rhPercent);
-  const blEa = avg((s) => s.waterVapourPressureHpa);
-  const blVpd = avg((s) => s.vpdHpa);
+  const station = !blPool.length && recording?.validRows === 0 ? recording.areaWeather : undefined;
+  const blTemp = station?.temperatureC ?? avg((s) => s.tempDhtC);
+  const blRh = station?.relativeHumidityPct ?? avg((s) => s.rhPercent);
+  const blEa = station ? calcWaterVapourPressureHpa(blTemp, blRh) : avg((s) => s.waterVapourPressureHpa);
+  const blVpd = station ? calcVpdHpa(blTemp, blRh) : avg((s) => s.vpdHpa);
+  const hasWeather = blPool.length > 0 || station !== undefined;
   const surfaceMean = blPool.length ? {
     surfaceTempC: blTemp, surfaceRhPercent: blRh, surfacePressureHpa: avg(s => s.pressureHpa),
   } : null;
   const difference = (measured: number, reference: number, unit: string) =>
-    surfaceMean ? `Δ vs ${referenceLabel} · ${signedDifference(measured, reference, 2)} ${unit}` : '—';
+    hasWeather ? `Δ vs ${referenceLabel} · ${signedDifference(measured, reference, 2)} ${unit}` : '—';
 
   const era5Es = calcSaturationVapourPressureHpa(era5.surfaceTempC);
   const era5Ea = calcWaterVapourPressureHpa(era5.surfaceTempC, era5.surfaceRhPercent);
@@ -87,35 +90,35 @@ export function ScienceView() {
 
   return (
     <div className="view-stack">
-      <WeatherComparison mean={surfaceMean} count={blPool.length} />
+      <WeatherComparison mean={surfaceMean} count={blPool.length} station={station} />
       <div className="kpi-grid">
         <article className="kpi-card">
-          <div className="kpi-head"><span>Boundary Layer (0–50 m) Temp</span></div>
-          <div className="kpi-value">{blPool.length ? `${blTemp.toFixed(2)} °C` : '--'}</div>
+          <div className="kpi-head"><span>{station ? 'Airport air temperature' : 'Boundary Layer (0–50 m) Temp'}</span></div>
+          <div className="kpi-value">{hasWeather ? `${blTemp.toFixed(2)} °C` : '--'}</div>
           <div className="kpi-sub">
             {difference(blTemp, era5.surfaceTempC, '°C')}
           </div>
         </article>
         <article className="kpi-card">
-          <div className="kpi-head"><span>Boundary Layer RH</span></div>
-          <div className="kpi-value">{blPool.length ? `${blRh.toFixed(1)} %` : '--'}</div>
+          <div className="kpi-head"><span>{station ? 'Airport relative humidity' : 'Boundary Layer RH'}</span></div>
+          <div className="kpi-value">{hasWeather ? `${blRh.toFixed(1)} %` : '--'}</div>
           <div className="kpi-sub">
             {difference(blRh, era5.surfaceRhPercent, 'pp')}
           </div>
         </article>
         <article className="kpi-card">
-          <div className="kpi-head"><span>Mangrove Canopy Vapour eₐ</span></div>
+          <div className="kpi-head"><span>{station ? 'Airport vapour pressure eₐ' : 'Mangrove Canopy Vapour eₐ'}</span></div>
           <div className="kpi-value" style={{ color: 'var(--ok)' }}>
-            {blPool.length ? `${blEa.toFixed(2)} hPa` : '--'}
+            {hasWeather ? `${blEa.toFixed(2)} hPa` : '--'}
           </div>
           <div className="kpi-sub">
             {difference(blEa, era5Ea, 'hPa')}
           </div>
         </article>
         <article className="kpi-card">
-          <div className="kpi-head"><span>Air Drying Demand (VPD)</span></div>
+          <div className="kpi-head"><span>{station ? 'Airport vapour pressure deficit' : 'Air Drying Demand (VPD)'}</span></div>
           <div className="kpi-value" style={{ color: 'var(--warn)' }}>
-            {blPool.length ? `${blVpd.toFixed(2)} hPa` : '--'}
+            {hasWeather ? `${blVpd.toFixed(2)} hPa` : '--'}
           </div>
           <div className="kpi-sub">
             {difference(blVpd, era5Vpd, 'hPa')}

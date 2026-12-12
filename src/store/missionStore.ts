@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import type { AnomalyType } from '../adapters/SimulationAdapter';
+import type { HexstarRecording } from '../adapters/hexstarRecording';
 import {
   dailyEra5Profile, fetchLatestEra5, fetchLatestPower,
   type Era5Day, type SurfaceDay, type WeatherSource,
@@ -12,6 +13,7 @@ import {
 } from '../simulation/mangroveFrameGenerator';
 import {
   DEFAULT_REFERENCE_P0_HPA,
+  BAHRAIN_BAY_COORDS,
   GROUND_STATION_COORDS,
   calcBarometricAltitudeM,
   calcCameraFootprintM,
@@ -55,6 +57,7 @@ export interface MissionState {
   simSpeed: 1 | 2 | 5;
   batteryProfile: BatteryProfile;
   activeRunId: string | null;
+  recording: HexstarRecording | null;
   referenceP0Hpa: number;
   clockOffsetMs: number;
   missionStartCansatMs: number | null;
@@ -154,6 +157,7 @@ export const useMissionStore = create<MissionState>((set, get) => ({
   simSpeed: 2,
   batteryProfile: '9v-raw',
   activeRunId: null,
+  recording: null,
   referenceP0Hpa: DEFAULT_REFERENCE_P0_HPA,
   clockOffsetMs: 0,
   missionStartCansatMs: null,
@@ -349,7 +353,7 @@ export const useMissionStore = create<MissionState>((set, get) => ({
           prevSample,
           state.referenceP0Hpa,
           missionStartMs,
-          GROUND_STATION_COORDS,
+          state.recording?.simulatedBahrainBay ? BAHRAIN_BAY_COORDS : GROUND_STATION_COORDS,
         );
 
         const prevPhase = tracker.phase;
@@ -478,6 +482,7 @@ export const useMissionStore = create<MissionState>((set, get) => ({
 
   resetMissionData: () =>
     set({
+      recording: null,
       missionStartCansatMs: null,
       activeRunId: null,
       phaseTracker: createPhaseTrackerState(),

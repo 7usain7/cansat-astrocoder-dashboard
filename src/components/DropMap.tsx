@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { GROUND_STATION_COORDS } from '../physics/atmosphere';
+import { BAHRAIN_BAY_COORDS, GROUND_STATION_COORDS } from '../physics/atmosphere';
 import type { DerivedTelemetrySample } from '../protocol/types';
 
 interface DropMapProps {
+  bahrainBay?: boolean;
   samples: DerivedTelemetrySample[];
   activeSample: DerivedTelemetrySample | null;
 }
@@ -21,7 +22,9 @@ function colorForSample(s: DerivedTelemetrySample, metric: ColorMetric): string 
   return frac > 0.6 ? '#2dd4bf' : frac > 0.3 ? '#fbbf24' : '#38bdf8';
 }
 
-export function DropMap({ samples, activeSample }: DropMapProps) {
+export function DropMap({ samples, activeSample, bahrainBay = false }: DropMapProps) {
+  const ground = bahrainBay ? BAHRAIN_BAY_COORDS : GROUND_STATION_COORDS;
+  const site = bahrainBay ? 'Bahrain Bay' : 'Ras Sanad';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
@@ -34,7 +37,7 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
     if (!el) return;
 
     const map = L.map(el, {
-      center: [GROUND_STATION_COORDS.lat, GROUND_STATION_COORDS.lon],
+      center: [ground.lat, ground.lon],
       zoom: 16,
       zoomControl: true,
     });
@@ -44,7 +47,7 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
     dynamicGroupRef.current = group;
 
     // Marked grey mangrove survey bed polygon (Ras Sanad / Tubli Bay)
-    L.polygon(
+    if (!bahrainBay) L.polygon(
       [
         [26.1879, 50.5637],
         [26.1879, 50.5648],
@@ -63,7 +66,7 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
       .addTo(map);
 
     // Ground station marker
-    L.circleMarker([GROUND_STATION_COORDS.lat, GROUND_STATION_COORDS.lon], {
+    L.circleMarker([ground.lat, ground.lon], {
       radius: 7,
       color: '#ffffff',
       weight: 2,
@@ -79,7 +82,7 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
       tileLayerRef.current = null;
       dynamicGroupRef.current = null;
     };
-  }, []);
+  }, [ground, bahrainBay]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -101,7 +104,7 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
 
     const layer = L.tileLayer(url, { attribution, maxZoom: 19 }).addTo(map);
     tileLayerRef.current = layer;
-  }, [basemap]);
+  }, [basemap, ground]);
 
   useEffect(() => {
     const group = dynamicGroupRef.current;
@@ -133,7 +136,7 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
       // Slant vector from Ground Station to CanSat
       L.polyline(
         [
-          [GROUND_STATION_COORDS.lat, GROUND_STATION_COORDS.lon],
+          [ground.lat, ground.lon],
           [activeSample.lat, activeSample.lon],
         ],
         {
@@ -179,7 +182,7 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
           .addTo(group);
       }
     }
-  }, [samples, activeSample, metric]);
+  }, [samples, activeSample, metric, ground]);
 
   return (
     <div>
@@ -204,11 +207,11 @@ export function DropMap({ samples, activeSample }: DropMapProps) {
 
       {activeSample && !activeSample.hasGpsFix && (
         <div className="pill warn" style={{ marginBottom: '8px', width: 'fit-content' }}>
-          GPS: Acquiring Fix (0.0000, 0.0000) — Map centered on Ras Sanad
+          GPS: Acquiring Fix (0.0000, 0.0000) — Map centered on {site}
         </div>
       )}
 
-      <div ref={containerRef} className="map-container" aria-label="Ras Sanad Bahrain mangrove drop zone map" />
+      <div ref={containerRef} className="map-container" aria-label={`${site} drop zone map`} />
     </div>
   );
 }

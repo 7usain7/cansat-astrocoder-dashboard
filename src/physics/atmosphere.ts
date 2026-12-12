@@ -11,6 +11,7 @@ export const GROUND_STATION_COORDS: GroundStationCoords = {
 };
 
 export const DEFAULT_REFERENCE_P0_HPA = 1016.2;
+export const BAHRAIN_BAY_COORDS: GroundStationCoords = { lat: 26.247865, lon: 50.586246, altM: 0 };
 export const NADIR_ASSESSABLE_MAX_DEG = 15;
 export const OV2640_HFOV_DEG = 53.0;
 

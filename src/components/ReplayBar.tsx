@@ -23,6 +23,8 @@ export function ReplayBar({
   const cursorIndex = useMissionStore((s) => s.cursorIndex);
   const setCursorIndex = useMissionStore((s) => s.setCursorIndex);
   const activeSample = useMissionStore(selectActiveSample);
+  const recording = useMissionStore((s) => s.recording);
+  if (recording && !samples.length) return null;
 
   const maxIdx = Math.max(0, samples.length - 1);
   const currentIdx = cursorIndex !== null ? Math.min(cursorIndex, maxIdx) : maxIdx;
@@ -39,7 +41,7 @@ export function ReplayBar({
             aria-pressed={!isLocked}
           >
             <Radio size={14} aria-hidden="true" />
-            {isLocked ? 'Jump to Live' : 'Following Live'}
+            {recording?.simulatedBahrainBay ? (isLocked ? 'Return to final packet' : 'Frozen snapshot') : (isLocked ? 'Jump to Live' : 'Following Live')}
           </button>
 
           {adapterMode === 'simulation' && (

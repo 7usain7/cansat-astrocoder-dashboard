@@ -18,6 +18,11 @@ export function TopBar({ onOpenConnect }: TopBarProps) {
   const packetStats = useMissionStore((s) => s.packetStats);
   const framesCount = useMissionStore((s) => s.frames.length);
   const activeSample = useMissionStore(selectActiveSample);
+  const recording = useMissionStore((s) => s.recording);
+  const rawOnly = recording !== null && !activeSample;
+  const lastRow = recording?.rows.at(-1);
+  const recordedBattery = recording && lastRow?.[recording.columns.indexOf('batteryVoltage')];
+  const recordedPercent = recording && lastRow?.[recording.columns.indexOf('batteryPercent')];
 
   const totalExpected = packetStats.received + packetStats.dropped;
   const lossPct =
@@ -71,19 +76,19 @@ export function TopBar({ onOpenConnect }: TopBarProps) {
         <div className="telemetry-pills">
           <span className="pill info" title="Active telemetry source">
             <span className="pill-dot" aria-hidden="true" />
-            {sourceLabel}
+            {recording?.simulatedBahrainBay ? 'SIMULATED DROP' : sourceLabel}
             {activeRunId ? ` · ${activeRunId}` : ''}
           </span>
 
           <span className="pill phase">
-            {activeSample ? activeSample.phase : 'STANDBY'}
+            {rawOnly ? 'RECORDED' : activeSample?.phase ?? 'STANDBY'}
           </span>
 
-          <span className="pill" aria-label="Mission elapsed time">
+          {rawOnly ? <span className="pill">{recording.rows.length} recorded rows</span> : <span className="pill" aria-label="Mission elapsed time">
             {wallClock
               ? `${wallClock} (${formatMissionClock(activeSample?.missionTimeSec ?? 0)})`
               : formatMissionClock(activeSample?.missionTimeSec ?? 0)}
-          </span>
+          </span>}
 
           <span className={`pill ${rssiTone}`}>
             <Radio size={14} aria-hidden="true" />
@@ -92,7 +97,7 @@ export function TopBar({ onOpenConnect }: TopBarProps) {
               : rssi === null
                 ? 'Radio: Direct / N/A'
                 : `${rssi} dBm · ${activeSample.snrDb !== null ? `${activeSample.snrDb.toFixed(1)} dB` : '--'}`}{' '}
-            · {lossPct}% loss
+            {!recording && `· ${lossPct}% loss`}
           </span>
 
           <span className={`pill ${framesCount > 0 || wifiPct > 0 ? 'ok' : 'info'}`}>
@@ -106,7 +111,7 @@ export function TopBar({ onOpenConnect }: TopBarProps) {
             <Battery size={14} aria-hidden="true" />
             {activeSample
               ? `${vbat.toFixed(2)} V${activeSample.batteryPercent !== undefined ? ` · ${activeSample.batteryPercent.toFixed(0)}%` : ''}`
-              : '-- V'}
+              : recordedBattery ? `${recordedBattery} V${recordedPercent ? ' · ' + recordedPercent + '%' : ''}` : '-- V'}
           </span>
 
           <button

@@ -3,6 +3,10 @@ import { SimulationAdapter, type AnomalyType } from './adapters/SimulationAdapte
 import type { TelemetryAdapter } from './adapters/TelemetryAdapter';
 import { WebSerialAdapter } from './adapters/WebSerialAdapter';
 import { WebSocketAdapter } from './adapters/WebSocketAdapter';
+import { readRecordingText, type TelemetryImport } from './adapters/hexstarRecording';
+import bahrainBayCsv from './adapters/bahrain-bay-simulated.csv?raw';
+import { fetchAreaObservation } from './adapters/areaWeather';
+import { loadWorkspaceRecording } from './adapters/workspaceRecording';
 import { ConnectionDialog } from './components/ConnectionDialog';
 import { LiveAnnouncer } from './components/LiveAnnouncer';
 import { ReplayBar } from './components/ReplayBar';
@@ -31,6 +35,51 @@ export function App() {
   const adapterRef = useRef<TelemetryAdapter | null>(null);
   const pendingRef = useRef<Array<{ line: string; rxMs: number }>>([]);
   const flushTimerRef = useRef<number | null>(null);
+  const openingRecording = useRef<AbortController | null>(null);
+  const [recordingError, setRecordingError] = useState('');
+  const calibrationBeforeSnapshot = useRef<number | null>(null);
+  const clearSource = useCallback(() => {
+    resetMissionData();
+    if (calibrationBeforeSnapshot.current !== null) {
+      useMissionStore.setState({ referenceP0Hpa: calibrationBeforeSnapshot.current });
+      calibrationBeforeSnapshot.current = null;
+    }
+  }, [resetMissionData]);
+
+  const loadReplay = useCallback((parsed: TelemetryImport, label: string) => {
+    openingRecording.current?.abort();
+    const previous = adapterRef.current;
+    adapterRef.current = null;
+    pendingRef.current = [];
+    void previous?.disconnect();
+    clearSource();
+    setAdapterMode('replay');
+    if (parsed.recording?.simulatedBahrainBay) {
+      calibrationBeforeSnapshot.current = useMissionStore.getState().referenceP0Hpa;
+      useMissionStore.setState({ referenceP0Hpa: 1023 });
+    }
+    if (parsed.recording) useMissionStore.setState({ recording: parsed.recording });
+    const now = Date.now();
+    if (parsed.hexstarCount || parsed.recording) useMissionStore.getState().setBatteryProfile('5v-hexstar');
+    ingestRawLines(parsed.lines.map((line, i) => ({ line, rxMs: parsed.receivedAt?.[i] ?? now + i })));
+    if (parsed.recording) {
+      const recording = parsed.recording;
+      useMissionStore.setState({ activeView: recording.simulatedBahrainBay ? 'overview' : 'log', activeRunId: recording.code ?? null });
+      if (!recording.areaWeather && recording.startTimeMs !== undefined) {
+        void fetchAreaObservation(recording.startTimeMs).then(observation => {
+          if (observation && useMissionStore.getState().recording === recording) {
+            useMissionStore.setState({ recording: { ...recording, areaWeather: observation } });
+          }
+        }).catch(() => { /* The original recording remains usable offline. */ });
+      }
+    }
+    setConnectionStatus({ state: 'connected', detail: `Replay loaded · ${label}` });
+    setRecordingError('');
+  }, [ingestRawLines, clearSource, setAdapterMode, setConnectionStatus]);
+
+  const openBahrainBay = useCallback(() => {
+    loadReplay(readRecordingText(bahrainBayCsv, {}), 'Bahrain Bay simulated drop');
+  }, [loadReplay]);
 
   const flushPending = useCallback(() => {
     if (pendingRef.current.length === 0) return;
@@ -50,12 +99,14 @@ export function App() {
 
   const startAdapter = useCallback(
     async (adapter: TelemetryAdapter) => {
+      openingRecording.current?.abort();
+      setRecordingError('');
       const previous = adapterRef.current;
       adapterRef.current = adapter;
       pendingRef.current = [];
       if (previous) await previous.disconnect();
       if (adapterRef.current !== adapter) return;
-      resetMissionData();
+      clearSource();
       setAdapterMode(adapter.id);
 
       await adapter.connect({
@@ -67,22 +118,34 @@ export function App() {
       });
       flushPending();
     },
-    [addFrame, flushPending, queueLine, resetMissionData, setAdapterMode, setConnectionStatus],
+    [addFrame, flushPending, queueLine, clearSource, setAdapterMode, setConnectionStatus],
   );
 
   useEffect(() => {
     flushTimerRef.current = window.setInterval(flushPending, 100);
-    const sim = new SimulationAdapter();
-    void startAdapter(sim);
+    const path = new URLSearchParams(window.location.search).get('recording');
+    if (path) {
+      const request = new AbortController();
+      openingRecording.current = request;
+      setAdapterMode('replay');
+      void loadWorkspaceRecording(path, request.signal).then(parsed => {
+        if (!request.signal.aborted) loadReplay(parsed, parsed.recording?.code ?? 'Hexstar session');
+      }).catch((error: Error) => {
+        if (!request.signal.aborted) setRecordingError(error.message);
+      });
+    } else {
+      openBahrainBay();
+    }
 
     return () => {
+      openingRecording.current?.abort();
       if (flushTimerRef.current !== null) {
         window.clearInterval(flushTimerRef.current);
       }
       void adapterRef.current?.disconnect();
       adapterRef.current = null;
     };
-  }, [flushPending, startAdapter]);
+  }, [flushPending, loadReplay, setAdapterMode, openBahrainBay]);
 
   const handleToggleSimPlay = () => {
     const adapter = adapterRef.current;
@@ -135,6 +198,7 @@ export function App() {
       <ViewTabs />
 
       <main id="main-workspace" className="workspace" tabIndex={-1}>
+        {recordingError && <p role="alert" className="panel plate">{recordingError}</p>}
         {activeView === 'overview' && <OverviewView />}
         {activeView === 'spatial' && <SpatialView />}
         {activeView === 'imagery' && <ImageryView />}
@@ -145,14 +209,8 @@ export function App() {
       <ConnectionDialog
         open={connectOpen}
         onClose={() => setConnectOpen(false)}
-        onBeginReplay={() => {
-          const previous = adapterRef.current;
-          adapterRef.current = null;
-          pendingRef.current = [];
-          void previous?.disconnect();
-          resetMissionData();
-          setAdapterMode('replay');
-        }}
+        onLoadReplay={loadReplay}
+        onOpenBahrainBay={openBahrainBay}
         onUseSimulation={() => {
           void startAdapter(new SimulationAdapter());
         }}

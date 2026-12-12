@@ -1,0 +1,23 @@
+{
+  "session": {
+    "id": "6b1cff638f6a637cfdf2d23c",
+    "code": "HS-20261212-0801-C909",
+    "port": "CH340 USB serial",
+    "status": "live",
+    "startedAt": "2026-12-12T08:01:39.953Z",
+    "endedAt": null,
+    "lastPacketAt": "2026-12-12T08:09:10.971Z",
+    "expiresAt": "2026-12-26T08:01:39.953Z",
+    "telemetryCount": 360,
+    "imageCount": 0,
+    "imageRequestCount": 0,
+    "imageCaptureCount": 0,
+    "startedBy": {
+      "name": "AstroCoder",
+      "email": "astrocoder97@gmail.com",
+      "picture": "https://lh3.googleusercontent.com/a/ACg8ocKeGwy-jCoWYVRdEf9M5wkaTcphPQYiKClf7QSpTG2slcL98w=s96-c"
+    },
+    "commands": []
+  },
+  "images": []
+}

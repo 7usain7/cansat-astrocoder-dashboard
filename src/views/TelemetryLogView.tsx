@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { HexstarRecordingPanel } from '../components/HexstarRecordingPanel';
+import { buildRecordingCsv } from '../adapters/hexstarRecording';
 import { ArrowDownUp, Download, Printer, Send } from 'lucide-react';
 import { computeXorChecksumHex } from '../protocol/parser';
 import { selectActiveSample, useMissionStore } from '../store/missionStore';
@@ -13,6 +15,7 @@ type SortKey = 'seq' | 'altitudeM' | 'waterVapourPressureHpa' | 'vpdHpa' | 'vbat
 
 export function TelemetryLogView() {
   const samples = useMissionStore((s) => s.samples);
+  const recording = useMissionStore((s) => s.recording);
   const frames = useMissionStore((s) => s.frames);
   const bedPositions = useMissionStore((s) => s.bedPositions);
   const era5 = useMissionStore((s) => s.era5);
@@ -58,6 +61,7 @@ export function TelemetryLogView() {
 
   return (
     <div className="view-stack">
+      {recording && <HexstarRecordingPanel key={recording.code ?? recording.rows[0].join(',')} recording={recording} />}
       <article className="panel plate no-print">
         <div className="panel-header">
           <div>
@@ -75,13 +79,13 @@ export function TelemetryLogView() {
             className="btn primary"
             onClick={() =>
               triggerBrowserDownload(
-                buildTelemetryCsv(samples),
-                'astrocoder-telemetry.csv',
+                recording ? buildRecordingCsv(recording) : buildTelemetryCsv(samples),
+                recording?.simulatedBahrainBay ? 'bahrain-bay-simulated.csv' : recording ? 'telemetry.csv' : 'astrocoder-telemetry.csv',
                 'text/csv;charset=utf-8',
               )
             }
           >
-            <Download size={15} /> Export Telemetry CSV ({samples.length} rows)
+            <Download size={15} /> Export Telemetry CSV ({recording?.rows.length ?? samples.length} rows)
           </button>
 
           <button
@@ -94,6 +98,7 @@ export function TelemetryLogView() {
                   referenceP0Hpa,
                   era5,
                   regionalWeather: { era5: era5Day, nasaPower: powerDay },
+                  ...(recording ? { recording } : {}),
                   samples,
                   frames,
                   bedPositions,
@@ -127,7 +132,7 @@ export function TelemetryLogView() {
         </div>
       </article>
 
-      <article className="panel plate">
+      {(!recording || samples.length > 0) && <article className="panel plate">
         <div className="panel-header">
           <div>
             <span className="eyebrow">Telemetry Log · Click Row to Scrub Dashboard</span>
@@ -230,9 +235,9 @@ export function TelemetryLogView() {
             </tbody>
           </table>
         </div>
-      </article>
+      </article>}
 
-      <article className="panel plate no-print">
+      {!recording && <article className="panel plate no-print">
         <div className="panel-header">
           <div>
             <span className="eyebrow">Hardware Diagnostics</span>
@@ -286,7 +291,7 @@ export function TelemetryLogView() {
               </div>
             ))}
         </div>
-      </article>
+      </article>}
     </div>
   );
 }

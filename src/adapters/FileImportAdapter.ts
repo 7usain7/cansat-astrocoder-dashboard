@@ -1,4 +1,6 @@
 import { calcCameraFootprintM } from '../physics/atmosphere';
+import { matchesRecording } from './areaWeather';
+import { buildRecordingCsv, parseHexstarCsv, readRecordingText, type TelemetryImport } from './hexstarRecording';
 import {
   formatTelemetryCsvLine,
   parseTelemetryLine,
@@ -14,13 +16,29 @@ import type {
 export function parseImportedTelemetryLines(
   text: string,
   clockOffsetMs = 0,
-): { lines: string[]; rejectedCount: number; hexstarCount: number } {
+): TelemetryImport {
   const trimmed = text.trim();
   if (!trimmed) return { lines: [], rejectedCount: 0, hexstarCount: 0 };
 
   if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
     try {
       const parsed = JSON.parse(trimmed) as unknown;
+      if (parsed && typeof parsed === 'object' && 'recording' in parsed && parsed.recording) {
+        const saved = parsed.recording;
+        if (typeof saved === 'object' && 'columns' in saved && Array.isArray(saved.columns) &&
+          'rows' in saved && Array.isArray(saved.rows) &&
+          saved.columns.every(c => typeof c === 'string') &&
+          saved.rows.every(row => Array.isArray(row) && row.every(c => typeof c === 'string'))) {
+          const code = 'code' in saved && typeof saved.code === 'string' ? saved.code : undefined;
+          const port = 'port' in saved && typeof saved.port === 'string' ? saved.port : undefined;
+          const result = readRecordingText(buildRecordingCsv({ columns: saved.columns, rows: saved.rows }), { code, port });
+          if (result.recording?.startTimeMs !== undefined && !result.recording.areaWeather &&
+              'areaWeather' in saved && matchesRecording(saved.areaWeather, result.recording.startTimeMs)) {
+            result.recording.areaWeather = saved.areaWeather;
+          }
+          return result;
+        }
+      }
       const items: unknown[] = Array.isArray(parsed)
         ? parsed
         : parsed && typeof parsed === 'object' && Array.isArray((parsed as { samples?: unknown }).samples)
@@ -58,6 +76,8 @@ export function parseImportedTelemetryLines(
 
   const rawRows = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (rawRows.length === 0) return { lines: [], rejectedCount: 0, hexstarCount: 0 };
+  const recording = parseHexstarCsv(rawRows);
+  if (recording) return recording;
 
   // Handle exported AstroCoder CSV table with header row
   if (rawRows[0].toLowerCase().startsWith('seq,')) {

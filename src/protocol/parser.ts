@@ -35,6 +35,9 @@ function normalizeCamState(value: unknown): CameraState {
   return 'IDLE';
 }
 
+export const MIN_PRESSURE_HPA = 300;
+export const MAX_PRESSURE_HPA = 1150;
+
 function validatePacketRanges(p: RawTelemetryPacket): string | null {
   const numerics: Array<[string, number]> = [
     ['seq', p.seq],
@@ -69,7 +72,7 @@ function validatePacketRanges(p: RawTelemetryPacket): string | null {
   if (p.tempDhtC < -40 || p.tempDhtC > 85) return 'DHT11 temp out of range';
   if (p.tempBmpC < -40 || p.tempBmpC > 85) return 'BMP180 temp out of range';
   if (p.rhPercent < 0 || p.rhPercent > 100) return 'RH% out of range [0..100]';
-  if (p.pressureHpa < 300 || p.pressureHpa > 1150) return 'Pressure out of range';
+  if (p.pressureHpa < MIN_PRESSURE_HPA || p.pressureHpa > MAX_PRESSURE_HPA) return 'Pressure out of range';
   if (p.lat < -90 || p.lat > 90 || p.lon < -180 || p.lon > 180) {
     return 'GPS coordinates out of bounds';
   }

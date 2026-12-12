@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { weatherUrl, type SurfaceDay, type WeatherSource } from '../adapters/weatherReference';
 import { GROUND_STATION_COORDS } from '../physics/atmosphere';
 import { useMissionStore } from '../store/missionStore';
+import { AreaWeatherNote } from './AreaWeatherNote';
+import type { AreaObservation } from '../adapters/areaWeather';
 
 type SurfaceValues = Omit<SurfaceDay, 'date'>;
 
@@ -16,16 +18,23 @@ export function signedDifference(measured: number, reference: number, digits = 1
   return `${diff > 0 ? '+' : ''}${diff.toFixed(digits)}`;
 }
 
-export function WeatherComparison({ mean, count }: { mean: SurfaceValues | null; count: number }) {
+export function WeatherComparison({ mean, count, station }: {
+  mean: SurfaceValues | null; count: number; station?: AreaObservation;
+}) {
   const era5 = useMissionStore(s => s.era5Day);
   const power = useMissionStore(s => s.powerDay);
   const checks = useMissionStore(s => s.weatherChecks);
   const refresh = useMissionStore(s => s.refreshWeather);
   const mode = useMissionStore(s => s.adapterMode);
+  const recording = useMissionStore(s => s.recording);
+  const values = mean ?? (station && {
+    surfaceTempC: station.temperatureC, surfaceRhPercent: station.relativeHumidityPct, surfacePressureHpa: null,
+  });
   useEffect(() => {
+    if (recording?.simulatedBahrainBay) return;
     void refresh('era5');
     void refresh('power');
-  }, [refresh]);
+  }, [refresh, recording?.simulatedBahrainBay]);
 
   function status(source: WeatherSource) {
     switch (checks[source].status) {
@@ -40,8 +49,8 @@ export function WeatherComparison({ mean, count }: { mean: SurfaceValues | null;
     <section className="panel plate weather-comparison" aria-labelledby="weather-heading">
       <div className="panel-header">
         <div>
-          <h2 id="weather-heading" className="panel-title">CanSat vs regional weather</h2>
-          <p className="muted">Ras Sanad · {GROUND_STATION_COORDS.lat}° N, {GROUND_STATION_COORDS.lon}° E</p>
+          <h2 id="weather-heading" className="panel-title">{station ? 'Airport observation vs regional weather' : 'CanSat vs regional weather'}</h2>
+          <p className="muted">{recording?.simulatedBahrainBay ? 'Bahrain Bay simulated drop · Regional reference at Ras Sanad' : 'Ras Sanad'} · {GROUND_STATION_COORDS.lat}° N, {GROUND_STATION_COORDS.lon}° E</p>
         </div>
         <button className="btn sm" type="button"
           disabled={checks.era5.status === 'loading' || checks.power.status === 'loading'}
@@ -49,31 +58,36 @@ export function WeatherComparison({ mean, count }: { mean: SurfaceValues | null;
           Refresh weather data
         </button>
       </div>
+      {station && <AreaWeatherNote observation={station} />}
       <div className="table-wrapper">
         <table className="data-table">
           <caption>
-            {mode === 'simulation' ? 'Simulated flight' : mode === 'replay' ? 'Imported flight' : 'Live flight'}
+            {mode === 'simulation' || recording?.simulatedBahrainBay ? 'Simulated flight' : mode === 'replay' ? 'Imported flight' : 'Live flight'}
             {' · '}{count} samples at 0–50 m above launch through the selected time.
-            {' '}Δ is the CanSat mean minus the regional daily mean (UTC). Humidity differences are percentage points.
+            {' '}Δ is the {station ? 'airport observation' : 'CanSat mean'} minus the regional daily mean (UTC). Humidity differences are percentage points.
+            {recording && recording.validRows === 0 && ` None of the ${recording.rows.length} recorded rows passed flight telemetry validation.`}
           </caption>
           <thead>
             <tr>
-              <th scope="col">Measurement</th><th scope="col">CanSat mean</th>
+              <th scope="col">Measurement</th><th scope="col">{station ? 'Airport observation' : 'CanSat mean'}</th>
               <th scope="col">ERA5<br />{era5.date}</th><th scope="col">Δ vs ERA5</th>
               <th scope="col">NASA POWER<br />{power.date}</th><th scope="col">Δ vs POWER</th>
             </tr>
           </thead>
           <tbody>
-            {METRICS.map(({ key, label, unit, deltaUnit }) => (
-              <tr key={key}>
-                <th scope="row">{label}</th>
-                <td>{mean ? `${mean[key].toFixed(1)} ${unit}` : '—'}</td>
-                <td>{era5[key].toFixed(1)} {unit}</td>
-                <td>{mean ? `${signedDifference(mean[key], era5[key])} ${deltaUnit}` : '—'}</td>
-                <td>{power[key].toFixed(1)} {unit}</td>
-                <td>{mean ? `${signedDifference(mean[key], power[key])} ${deltaUnit}` : '—'}</td>
-              </tr>
-            ))}
+            {METRICS.map(({ key, label, unit, deltaUnit }) => {
+              const value = values?.[key];
+              return (
+                <tr key={key}>
+                  <th scope="row">{label}</th>
+                  <td>{value != null ? `${value.toFixed(1)} ${unit}` : '—'}</td>
+                  <td>{era5[key].toFixed(1)} {unit}</td>
+                  <td>{value != null ? `${signedDifference(value, era5[key])} ${deltaUnit}` : '—'}</td>
+                  <td>{power[key].toFixed(1)} {unit}</td>
+                  <td>{value != null ? `${signedDifference(value, power[key])} ${deltaUnit}` : '—'}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

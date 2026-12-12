@@ -19,6 +19,34 @@ describe('AstroCoder Mission Control App', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('opens a Hexstar diagnostic CSV in the recording table and keeps its invalid pressure out of science', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /Connect \/ Import/i }));
+    await user.click(screen.getByRole('tab', { name: /File Import/i }));
+    const header = 'time,temperature,humidity,pressure,altitude,batteryVoltage,batteryPercent,rssi,snr';
+    const csv = [header, ...Array.from({ length: 31 }, (_, i) =>
+      `2026-12-12T08:01:${String(i).padStart(2, '0')}Z,0,,2.35,30355.89,4.87,97,,`)].join('\n');
+    const file = Object.assign(new File([csv], 'telemetry.csv', { type: 'text/csv' }), { text: async () => csv });
+    await user.upload(screen.getByLabelText('Telemetry CSV / JSON'), file);
+    const panel = await screen.findByRole('region', { name: 'Hexstar recording' });
+    expect(within(panel).getByText(/0 of 31 rows passed/)).toBeVisible();
+    expect(within(panel).getByText(/19\.0 °C · 63\.85% RH/)).toBeVisible();
+    await user.click(within(panel).getByRole('button', { name: 'Next rows' }));
+    expect(within(panel).getByText('2026-12-12T08:01:30Z', { selector: 'td' })).toBeVisible();
+    expect(within(panel).getByRole('cell', { name: '4.87' })).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: /Water Vapour & ERA5/i }));
+    expect(screen.getByText(/None of the 31 recorded rows passed/)).toBeVisible();
+    const comparison = screen.getByRole('table', { name: /Imported flight/ });
+    expect(within(comparison).getByRole('columnheader', { name: 'Airport observation' })).toBeVisible();
+    expect(within(comparison).getByRole('row', { name: /Air temperature/ }).children[1]).toHaveTextContent('19.0 °C');
+    const pressure = within(comparison).getByRole('row', { name: /Surface pressure/ });
+    expect(pressure.children[1]).toHaveTextContent('—');
+    expect(pressure.children[3]).toHaveTextContent('—');
+    expect(screen.getByText('Airport vapour pressure deficit')).toBeVisible();
+    expect(useMissionStore.getState().samples).toHaveLength(0);
+  });
+
   it('compares only imported near-surface packets and keeps dated references offline', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -64,6 +92,8 @@ describe('AstroCoder Mission Control App', () => {
     expect(screen.getByText(/Physical Models & DHT11 Uncertainty/i)).toBeInTheDocument();
 
     // Switch to Packets & Export and inject a live CSV line
+    await user.click(screen.getByRole('button', { name: /Connect \/ Import/i }));
+    await user.click(screen.getByRole('button', { name: /Reset Live Simulation/i }));
     await user.click(screen.getByRole('tab', { name: /Packets & Export/i }));
     const countBefore = useMissionStore.getState().samples.length;
     await user.click(screen.getByRole('button', { name: /Inject Packet/i }));
@@ -82,8 +112,12 @@ describe('AstroCoder Mission Control App', () => {
     render(<App />);
 
     // Lock replay mode at current packet
-    await user.click(screen.getByRole('button', { name: /Following Live/i }));
-    expect(screen.getByRole('button', { name: /Jump to Live/i })).toBeInTheDocument();
+    expect(useMissionStore.getState().recording?.rows).toHaveLength(121);
+    expect(useMissionStore.getState().samples).toHaveLength(118);
+    expect(useMissionStore.getState().samples.at(-1)?.altitudeM).toBeCloseTo(0);
+    expect(useMissionStore.getState().samples.at(-1)?.rhPercent).toBe(63.85);
+    await user.click(screen.getByRole('button', { name: /Frozen snapshot/i }));
+    expect(screen.getByRole('button', { name: /Return to final packet/i })).toBeInTheDocument();
 
     // Verify switching across all views that consume visible samples works cleanly
     await user.click(screen.getByRole('tab', { name: /3D & Drop Map/i }));

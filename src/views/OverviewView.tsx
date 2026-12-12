@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, CheckCircle2, Wifi } from 'lucide-react';
 import { CanSat3D } from '../components/CanSat3D';
+import { HexstarRecordingPanel } from '../components/HexstarRecordingPanel';
 import { Sparkline } from '../components/Sparkline';
 import { TelemetryCharts } from '../components/TelemetryCharts';
 import { calcVpdHpa } from '../physics/atmosphere';
@@ -13,6 +14,7 @@ import {
 export function OverviewView() {
   const visibleSamples = useVisibleSamples();
   const activeSample = useMissionStore(selectActiveSample);
+  const recording = useMissionStore((s) => s.recording);
   const frames = useMissionStore((s) => s.frames);
   const alerts = useMissionStore((s) => s.alerts);
   const era5 = useMissionStore((s) => s.era5);
@@ -24,6 +26,7 @@ export function OverviewView() {
   const acknowledgeAlert = useMissionStore((s) => s.acknowledgeAlert);
 
   const [alertFilter, setAlertFilter] = useState<'all' | 'issues'>('all');
+  if (recording && !activeSample) return <HexstarRecordingPanel recording={recording} />;
 
   const tail = visibleSamples.slice(-24);
   const maxAlt = visibleSamples.reduce((m, s) => Math.max(m, s.altitudeM), 0);
@@ -120,7 +123,7 @@ export function OverviewView() {
                 {activeSample ? activeSample.tempDhtC.toFixed(1) : '--'}
                 <span className="kpi-unit">°C</span>
                 <span className="kpi-unit" style={{ marginInlineStart: '8px', color: '#38bdf8' }}>
-                  {activeSample ? `${activeSample.rhPercent.toFixed(0)}%` : '--%'}
+                  {activeSample ? `${activeSample.rhPercent.toFixed(recording?.simulatedBahrainBay ? 2 : 0)}%` : '--%'}
                 </span>
               </div>
               <Sparkline values={tail.map((s) => s.rhPercent)} color="#38bdf8" />

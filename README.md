@@ -8,9 +8,17 @@ Mission control telemetry, 3D attitude, Ras Sanad drop-zone mapping, downward ma
 - **3D Attitude & Bahrain Drop Map:** Real-time Three.js Revision D.1 CanSat model with downward camera FOV cone + Leaflet Ras Sanad / Tubli Bay map (Dark Telemetry & Coastal Satellite).
 - **Mangrove Imagery & Gap Flagger:** Reference-vs-flight split slider, side-by-side, overlay blend, 3 mm landing-foam corner vignette inspector, and interactive `B1–B12` planting-position gap flagger with CSV export.
 - **Water Vapour & ERA5 Science:** Vertical atmospheric profiles with DHT11 RSS uncertainty bands and regional ERA5 baseline comparison.
-- **Pluggable Real-Hardware Ingestion:** Starts in physics simulation mode and connects via **USB Serial (Web Serial API)**, **WebSocket bridge**, **ESP32-CAM Wi-Fi**, or **post-flight microSD & ERA5 file import** (see [PROTOCOL.md](./PROTOCOL.md)).
+- The dashboard opens on a fixed **Bahrain Bay simulated drop** dated 12 December 2026. Its 121 example packets use 19.0 °C and 63.85% relative humidity from the 08:00 UTC Bahrain airport report. Three packets have blank sensor fields. Use **Packets & Export** to inspect them or **Connect / Import** to switch to live simulation, USB, WebSocket or a recorded flight. [Station archive](https://mesonet.agron.iastate.edu/sites/site.php?station=OBBI&network=BH__ASOS)
+
+## Open a Hexstar recording
+
+Under **Connect / Import → File Import & Calibration**, choose **Hexstar session folder** and select the extracted folder containing `telemetry.csv` and `session.json`. You can also choose `telemetry.csv` by itself under **Telemetry CSV / JSON**. With the local development server, recordings in an `HS-*` project folder also appear as one-click links in the import dialog.
+
+**Packets & Export** shows every recorded row with its original timestamp and sensor fields. Empty cells display a dash. Rows with complete, valid flight telemetry also feed the other views and the regional weather comparison. For diagnostics such as missing humidity or pressure outside the accepted sensor range, the original readings remain available in the table and CSV export.
 
 ## Compare a flight with regional weather
+
+Hexstar recordings also show a nearby surface observation from Bahrain International Airport (OBBI), referenced to the Ras Sanad study site. The dashboard uses the latest report at or before the first packet, up to 30 minutes earlier. If the recording has no valid flight packets, **Water Vapour & ERA5** uses the airport temperature and relative humidity for its labeled surface comparison and vapour calculations. The station observation is included in the mission JSON. Original sensor columns and the telemetry CSV retain the recorded values. [Iowa Environmental Mesonet station archive](https://mesonet.agron.iastate.edu/sites/site.php?station=OBBI&network=BH__ASOS)
 
 Open **Water Vapour & ERA5** for a side-by-side comparison of CanSat air temperature, relative humidity, and pressure with regional weather at Ras Sanad (26.1885° N, 50.5628° E). The CanSat column averages samples from 0–50 m above launch up to the replay cursor. The difference columns subtract each provider’s daily mean from the CanSat mean. A flight and a regional UTC day cover different times and areas.
 

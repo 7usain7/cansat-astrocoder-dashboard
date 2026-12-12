@@ -7,14 +7,17 @@ import {
   parseImportedTelemetryLines,
 } from '../adapters/FileImportAdapter';
 import { isWebSerialSupported } from '../adapters/WebSerialAdapter';
+import { readHexstarFolder, type TelemetryImport } from '../adapters/hexstarRecording';
+import { workspaceRecordings } from '../adapters/workspaceRecording';
 import type { BatteryProfile } from '../protocol/types';
 import { selectActiveSample, useMissionStore } from '../store/missionStore';
 
 interface ConnectionDialogProps {
   open: boolean;
   onClose: () => void;
-  onBeginReplay: () => void;
+  onLoadReplay: (data: TelemetryImport, label: string) => void;
   onUseSimulation: () => void;
+  onOpenBahrainBay: () => void;
   onConnectSerial: (baudRate: number) => Promise<void>;
   onConnectWebSocket: (url: string) => Promise<void>;
 }
@@ -24,8 +27,9 @@ type ModalTab = 'simulation' | 'serial' | 'network' | 'import';
 export function ConnectionDialog({
   open,
   onClose,
-  onBeginReplay,
+  onLoadReplay,
   onUseSimulation,
+  onOpenBahrainBay,
   onConnectSerial,
   onConnectWebSocket,
 }: ConnectionDialogProps) {
@@ -47,8 +51,6 @@ export function ConnectionDialog({
 
   const setReferenceP0Hpa = useMissionStore((s) => s.setReferenceP0Hpa);
   const setClockOffsetMs = useMissionStore((s) => s.setClockOffsetMs);
-  const setConnectionStatus = useMissionStore((s) => s.setConnectionStatus);
-  const ingestRawLines = useMissionStore((s) => s.ingestRawLines);
   const addFrame = useMissionStore((s) => s.addFrame);
   const addFrames = useMissionStore((s) => s.addFrames);
   const setEra5 = useMissionStore((s) => s.setEra5);
@@ -82,29 +84,29 @@ export function ConnectionDialog({
     return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
   };
 
-  const handleTelemetryFile = async (file: File | undefined) => {
-    if (!file) return;
+  const showReplay = (parsed: TelemetryImport, label: string) => {
+    if (!parsed.lines.length && !parsed.recording?.rows.length) {
+      setFeedback('No AstroCoder or Hexstar telemetry rows found.');
+      return;
+    }
+    onLoadReplay(parsed, label);
+    if (parsed.recording) {
+      setFeedback(`Loaded ${parsed.recording.rows.length} recorded rows.`);
+      onClose();
+    } else {
+      setFeedback(`Loaded ${parsed.lines.length} entries from ${label} (${parsed.rejectedCount} skipped).`);
+    }
+  };
+
+  const handleTelemetryFiles = async (files: File[], folder = false) => {
+    if (!files.length) return;
     setBusy(true);
     setFeedback('');
     try {
-      const text = await file.text();
-      const parsed = parseImportedTelemetryLines(text, Number(offsetInput) || 0);
-      if (parsed.lines.length === 0) {
-        setFeedback('No valid AstroCoder or Hexstar telemetry packets found in that file.');
-        return;
-      }
-      onBeginReplay();
-      if (parsed.hexstarCount > 0) setBatteryProfile('5v-hexstar');
-      const now = Date.now();
-      ingestRawLines(parsed.lines.map((line, i) => ({ line, rxMs: now + i })));
-      setConnectionStatus({
-        state: 'connected',
-        detail: `Replay loaded: ${file.name} (${parsed.lines.length} entries)`,
-      });
-      setFeedback(
-        `Loaded ${parsed.lines.length} entries from ${file.name}` +
-          (parsed.rejectedCount > 0 ? ` (${parsed.rejectedCount} skipped)` : ''),
-      );
+      const parsed = folder
+        ? await readHexstarFolder(files)
+        : parseImportedTelemetryLines(await files[0].text(), Number(offsetInput) || 0);
+      showReplay(parsed, parsed.recording?.code ?? files[0].name);
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Failed to import telemetry file.');
     } finally {
@@ -113,20 +115,11 @@ export function ConnectionDialog({
   };
 
   const handlePastedImport = () => {
-    const parsed = parseImportedTelemetryLines(pasteText, Number(offsetInput) || 0);
-    if (parsed.lines.length === 0) {
-      setFeedback('Could not find valid Hexstar JSON, 13-col CSV, or AST CSV packets in pasted text.');
-      return;
+    try {
+      showReplay(parseImportedTelemetryLines(pasteText, Number(offsetInput) || 0), 'pasted capture');
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Could not read the pasted telemetry.');
     }
-    onBeginReplay();
-    if (parsed.hexstarCount > 0) setBatteryProfile('5v-hexstar');
-    const now = Date.now();
-    const res = ingestRawLines(parsed.lines.map((line, i) => ({ line, rxMs: now + i })));
-    setConnectionStatus({
-      state: 'connected',
-      detail: `Loaded ${res.accepted} pasted packet(s)`,
-    });
-    setFeedback(`Loaded ${res.accepted} telemetry packet(s) from pasted capture.`);
   };
 
   const handleMicroSdImages = async (files: FileList | null) => {
@@ -231,6 +224,9 @@ export function ConnectionDialog({
 
         {tab === 'simulation' && (
           <div className="panel" style={{ padding: '14px' }}>
+            <button type="button" className="btn sm" onClick={() => { onOpenBahrainBay(); onClose(); }}>
+              Open frozen Bahrain Bay drop
+            </button>
             <h2 style={{ fontSize: '1rem', marginBottom: '6px' }}>Ras Sanad 500 m Mangrove Survey Simulation</h2>
             <p className="muted" style={{ fontSize: '0.88rem', marginBottom: '14px' }}>
               Generates realistic DHT11/BMP180/MPU6050/GPS/LoRa telemetry and 5 downward mangrove bed captures using Revision D.1 parameters.
@@ -356,13 +352,30 @@ export function ConnectionDialog({
           <div className="panel" style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div>
               <h2 style={{ fontSize: '1rem', marginBottom: '8px' }}>Post-Flight microSD &amp; ERA5 Import</h2>
+              <label className="recording-folder">
+                <span>Hexstar session folder</span>
+                <input type="file" {...{ webkitdirectory: '' }} multiple disabled={busy}
+                  onChange={e => {
+                    void handleTelemetryFiles(Array.from(e.target.files ?? []), true);
+                    e.target.value = '';
+                  }} />
+              </label>
+              {workspaceRecordings.map(item => (
+                <a className="btn sm" key={item.path} href={`?recording=${encodeURIComponent(item.path)}`}>
+                  Open {item.name}
+                </a>
+              ))}
               <div className="grid-3">
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.84rem' }}>
                   <span>Telemetry CSV / JSON</span>
                   <input
                     type="file"
                     accept=".csv,.txt,.json,.log"
-                    onChange={(e) => void handleTelemetryFile(e.target.files?.[0])}
+                    disabled={busy}
+                    onChange={e => {
+                      void handleTelemetryFiles(Array.from(e.target.files ?? []));
+                      e.target.value = '';
+                    }}
                   />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.84rem' }}>
