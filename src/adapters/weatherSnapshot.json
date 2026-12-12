@@ -1,0 +1,16 @@
+{
+  "era5": {
+    "date": "2026-12-06",
+    "surfaceTempC": 23.441666666666666,
+    "surfaceRhPercent": 72.83333333333333,
+    "surfacePressureHpa": 1014.6208333333334,
+    "windSpeedMs": 4.178333333333334,
+    "windDirDeg": 161.34556431115243
+  },
+  "power": {
+    "date": "2026-12-10",
+    "surfaceTempC": 18.05,
+    "surfaceRhPercent": 60.7,
+    "surfacePressureHpa": 1021.6
+  }
+}

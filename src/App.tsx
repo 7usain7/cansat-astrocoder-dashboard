@@ -25,7 +25,6 @@ export function App() {
   const resetMissionData = useMissionStore((s) => s.resetMissionData);
   const ingestRawLines = useMissionStore((s) => s.ingestRawLines);
   const addFrame = useMissionStore((s) => s.addFrame);
-  const setEra5 = useMissionStore((s) => s.setEra5);
 
   const [connectOpen, setConnectOpen] = useState(false);
 
@@ -51,26 +50,24 @@ export function App() {
 
   const startAdapter = useCallback(
     async (adapter: TelemetryAdapter) => {
-      if (adapterRef.current) {
-        await adapterRef.current.disconnect();
-        adapterRef.current = null;
-      }
+      const previous = adapterRef.current;
+      adapterRef.current = adapter;
       pendingRef.current = [];
+      if (previous) await previous.disconnect();
+      if (adapterRef.current !== adapter) return;
       resetMissionData();
       setAdapterMode(adapter.id);
-      adapterRef.current = adapter;
 
       await adapter.connect({
         onRawLine: (line, rxMs) => {
-          queueLine(line, rxMs);
+          if (adapterRef.current === adapter) queueLine(line, rxMs);
         },
-        onFrame: (frame) => addFrame(frame),
-        onEra5: (era5) => setEra5(era5),
-        onStatus: (status) => setConnectionStatus(status),
+        onFrame: (frame) => { if (adapterRef.current === adapter) addFrame(frame); },
+        onStatus: (status) => { if (adapterRef.current === adapter) setConnectionStatus(status); },
       });
       flushPending();
     },
-    [addFrame, flushPending, queueLine, resetMissionData, setAdapterMode, setConnectionStatus, setEra5],
+    [addFrame, flushPending, queueLine, resetMissionData, setAdapterMode, setConnectionStatus],
   );
 
   useEffect(() => {
@@ -148,6 +145,14 @@ export function App() {
       <ConnectionDialog
         open={connectOpen}
         onClose={() => setConnectOpen(false)}
+        onBeginReplay={() => {
+          const previous = adapterRef.current;
+          adapterRef.current = null;
+          pendingRef.current = [];
+          void previous?.disconnect();
+          resetMissionData();
+          setAdapterMode('replay');
+        }}
         onUseSimulation={() => {
           void startAdapter(new SimulationAdapter());
         }}

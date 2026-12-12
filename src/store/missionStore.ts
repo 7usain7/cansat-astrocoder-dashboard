@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
+import type { AnomalyType } from '../adapters/SimulationAdapter';
 import {
-  DEFAULT_ERA5_PROFILE,
-  type AnomalyType,
-} from '../adapters/SimulationAdapter';
+  dailyEra5Profile, fetchLatestEra5, fetchLatestPower,
+  type Era5Day, type SurfaceDay, type WeatherSource,
+} from '../adapters/weatherReference';
+import weatherSnapshot from '../adapters/weatherSnapshot.json';
 import {
   DEFAULT_MANGROVE_BED_POSITIONS,
   generateMangroveBedImage,
@@ -40,6 +42,11 @@ import type {
 const MAX_SAMPLES = 10000;
 const MAX_RAW_LINES = 500;
 
+interface WeatherCheck {
+  status: 'saved' | 'loading' | 'ready' | 'error';
+  checkedOn?: string;
+}
+
 export interface MissionState {
   activeView: ViewId;
   adapterMode: AdapterMode;
@@ -59,6 +66,12 @@ export interface MissionState {
   referenceImageUrl: string;
   bedPositions: MangroveBedPosition[];
   era5: Era5ReferenceProfile;
+  era5Day: Era5Day;
+  powerDay: SurfaceDay;
+  followLatestEra5: boolean;
+  weatherChecks: Record<WeatherSource, WeatherCheck>;
+  refreshWeather: (source: WeatherSource, force?: boolean) => Promise<void>;
+  useLatestEra5: () => void;
   alerts: FlightAlert[];
   rawLines: RawLogEntry[];
   packetStats: PacketStats;
@@ -151,7 +164,11 @@ export const useMissionStore = create<MissionState>((set, get) => ({
   selectedFrameId: null,
   referenceImageUrl: initialReferenceUrl,
   bedPositions: DEFAULT_MANGROVE_BED_POSITIONS.map((b) => ({ ...b })),
-  era5: DEFAULT_ERA5_PROFILE,
+  era5: dailyEra5Profile(weatherSnapshot.era5),
+  era5Day: weatherSnapshot.era5,
+  powerDay: weatherSnapshot.power,
+  followLatestEra5: true,
+  weatherChecks: { era5: { status: 'saved' }, power: { status: 'saved' } },
   alerts: [],
   rawLines: [],
   packetStats: { ...INITIAL_PACKET_STATS },
@@ -202,7 +219,34 @@ export const useMissionStore = create<MissionState>((set, get) => ({
     }
   },
   setClockOffsetMs: (clockOffsetMs) => set({ clockOffsetMs }),
-  setEra5: (era5) => set({ era5 }),
+  setEra5: (era5) => set({ era5, followLatestEra5: false }),
+  useLatestEra5: () => set({ era5: dailyEra5Profile(get().era5Day), followLatestEra5: true }),
+  refreshWeather: async (source, force = false) => {
+    const check = get().weatherChecks[source];
+    const today = new Date().toISOString().slice(0, 10);
+    if (check.status === 'loading' || (!force && check.checkedOn === today)) return;
+    const setCheck = (status: WeatherCheck['status']) => set((state) => ({
+      weatherChecks: { ...state.weatherChecks, [source]: { status, checkedOn: today } },
+    }));
+    setCheck('loading');
+    try {
+      if (source === 'era5') {
+        const day = await fetchLatestEra5();
+        if (day.date < get().era5Day.date) throw new Error('Older than the saved ERA5 day');
+        set((state) => ({
+          era5Day: day,
+          ...(state.followLatestEra5 ? { era5: dailyEra5Profile(day) } : {}),
+        }));
+      } else {
+        const day = await fetchLatestPower();
+        if (day.date < get().powerDay.date) throw new Error('Older than the saved POWER day');
+        set({ powerDay: day });
+      }
+      setCheck('ready');
+    } catch {
+      setCheck('error');
+    }
+  },
 
   updateBedPosition: (id, patch) =>
     set((state) => ({

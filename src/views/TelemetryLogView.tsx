@@ -16,6 +16,8 @@ export function TelemetryLogView() {
   const frames = useMissionStore((s) => s.frames);
   const bedPositions = useMissionStore((s) => s.bedPositions);
   const era5 = useMissionStore((s) => s.era5);
+  const era5Day = useMissionStore((s) => s.era5Day);
+  const powerDay = useMissionStore((s) => s.powerDay);
   const referenceP0Hpa = useMissionStore((s) => s.referenceP0Hpa);
   const alerts = useMissionStore((s) => s.alerts);
   const rawLines = useMissionStore((s) => s.rawLines);
@@ -91,6 +93,7 @@ export function TelemetryLogView() {
                   exportedAtIso: new Date().toISOString(),
                   referenceP0Hpa,
                   era5,
+                  regionalWeather: { era5: era5Day, nasaPower: powerDay },
                   samples,
                   frames,
                   bedPositions,

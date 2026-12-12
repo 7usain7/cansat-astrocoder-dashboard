@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { useMissionStore } from './store/missionStore';
 
@@ -13,6 +13,37 @@ vi.mock('./components/CanSat3D', () => ({
 }));
 
 describe('AstroCoder Mission Control App', () => {
+  beforeEach(() => {
+    useMissionStore.setState(useMissionStore.getInitialState());
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('compares only imported near-surface packets and keeps dated references offline', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /Connect \/ Import/i }));
+    await user.click(screen.getByRole('tab', { name: /File Import/i }));
+    fireEvent.change(screen.getByLabelText(/Paste Hexstar API JSON/i), { target: { value: [
+      '22,1015,10,0,0,0,0,0,1,26.18,50.56,65,4.6',
+      '35,980,300,0,0,0,0,0,1,26.18,50.56,80,4.6',
+    ].join('\n') } });
+    await user.click(screen.getByRole('button', { name: 'Load Pasted Capture' }));
+    await user.click(screen.getByRole('button', { name: /Close connection dialog/i }));
+    await user.click(screen.getByRole('tab', { name: /Water Vapour & ERA5/i }));
+    const table = screen.getByRole('table', { name: /Imported flight/ });
+    const cells = within(table).getByRole('row', { name: /Air temperature/ }).querySelectorAll('td');
+    expect(cells[0]).toHaveTextContent('22.0 °C');
+    expect(cells[2]).toHaveTextContent('-1.4 °C');
+    expect(within(table).getByRole('columnheader', { name: /ERA5 2026-12-06/ })).toBeVisible();
+    expect(await screen.findAllByText(/Refresh failed · showing saved day/)).toHaveLength(2);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
+    expect(useMissionStore.getState().samples).toHaveLength(2);
+    act(() => { useMissionStore.getState().resetMissionData(); });
+    expect(cells[0]).toHaveTextContent('—');
+    expect(cells[2]).toHaveTextContent('—');
+  });
+
   it('renders brand, switches across all 5 views, opens Connect dialog, and injects test packet', async () => {
     const user = userEvent.setup();
     render(<App />);

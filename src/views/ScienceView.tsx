@@ -15,6 +15,8 @@ import {
   calcWaterVapourPressureHpa,
 } from '../physics/atmosphere';
 import { useMissionStore, useVisibleSamples } from '../store/missionStore';
+import { WeatherComparison, signedDifference } from '../components/WeatherComparison';
+import type { Era5ReferenceProfile } from '../protocol/types';
 
 const TOOLTIP_STYLE = {
   backgroundColor: '#0e1726',
@@ -28,6 +30,12 @@ export function ScienceView() {
   const visibleSamples = useVisibleSamples();
   const era5 = useMissionStore((s) => s.era5);
   const setEra5 = useMissionStore((s) => s.setEra5);
+  const followLatestEra5 = useMissionStore((s) => s.followLatestEra5);
+  const useLatestEra5 = useMissionStore((s) => s.useLatestEra5);
+  const referenceLabel = followLatestEra5 ? 'ERA5' : 'profile';
+  function editProfile(patch: Partial<Era5ReferenceProfile>) {
+    setEra5({ ...era5, ...patch, sourceLabel: 'Manually adjusted profile' });
+  }
 
   const descentSamples = visibleSamples.filter(
     (s) => s.phase === 'DESCENT' || s.phase === 'TOUCHDOWN' || s.phase === 'APOGEE',
@@ -59,8 +67,7 @@ export function ScienceView() {
     });
 
   // Boundary layer (0 - 50m AGL) summary above mangroves
-  const boundaryLayer = visibleSamples.filter((s) => s.altitudeM <= 50);
-  const blPool = boundaryLayer.length > 0 ? boundaryLayer : visibleSamples;
+  const blPool = visibleSamples.filter((s) => s.altitudeM >= 0 && s.altitudeM <= 50);
   const avg = (fn: (s: (typeof blPool)[number]) => number) =>
     blPool.length > 0 ? blPool.reduce((acc, s) => acc + fn(s), 0) / blPool.length : 0;
 
@@ -68,6 +75,11 @@ export function ScienceView() {
   const blRh = avg((s) => s.rhPercent);
   const blEa = avg((s) => s.waterVapourPressureHpa);
   const blVpd = avg((s) => s.vpdHpa);
+  const surfaceMean = blPool.length ? {
+    surfaceTempC: blTemp, surfaceRhPercent: blRh, surfacePressureHpa: avg(s => s.pressureHpa),
+  } : null;
+  const difference = (measured: number, reference: number, unit: string) =>
+    surfaceMean ? `Δ vs ${referenceLabel} · ${signedDifference(measured, reference, 2)} ${unit}` : '—';
 
   const era5Es = calcSaturationVapourPressureHpa(era5.surfaceTempC);
   const era5Ea = calcWaterVapourPressureHpa(era5.surfaceTempC, era5.surfaceRhPercent);
@@ -75,19 +87,20 @@ export function ScienceView() {
 
   return (
     <div className="view-stack">
+      <WeatherComparison mean={surfaceMean} count={blPool.length} />
       <div className="kpi-grid">
         <article className="kpi-card">
           <div className="kpi-head"><span>Boundary Layer (0–50 m) Temp</span></div>
           <div className="kpi-value">{blPool.length ? `${blTemp.toFixed(2)} °C` : '--'}</div>
           <div className="kpi-sub">
-            Δ vs ERA5: {(blTemp - era5.surfaceTempC >= 0 ? '+' : '') + (blTemp - era5.surfaceTempC).toFixed(2)} °C
+            {difference(blTemp, era5.surfaceTempC, '°C')}
           </div>
         </article>
         <article className="kpi-card">
           <div className="kpi-head"><span>Boundary Layer RH</span></div>
           <div className="kpi-value">{blPool.length ? `${blRh.toFixed(1)} %` : '--'}</div>
           <div className="kpi-sub">
-            Δ vs ERA5: {(blRh - era5.surfaceRhPercent >= 0 ? '+' : '') + (blRh - era5.surfaceRhPercent).toFixed(1)} %
+            {difference(blRh, era5.surfaceRhPercent, 'pp')}
           </div>
         </article>
         <article className="kpi-card">
@@ -96,7 +109,7 @@ export function ScienceView() {
             {blPool.length ? `${blEa.toFixed(2)} hPa` : '--'}
           </div>
           <div className="kpi-sub">
-            Δ vs ERA5: {(blEa - era5Ea >= 0 ? '+' : '') + (blEa - era5Ea).toFixed(2)} hPa
+            {difference(blEa, era5Ea, 'hPa')}
           </div>
         </article>
         <article className="kpi-card">
@@ -105,7 +118,7 @@ export function ScienceView() {
             {blPool.length ? `${blVpd.toFixed(2)} hPa` : '--'}
           </div>
           <div className="kpi-sub">
-            Δ vs ERA5: {(blVpd - era5Vpd >= 0 ? '+' : '') + (blVpd - era5Vpd).toFixed(2)} hPa
+            {difference(blVpd, era5Vpd, 'hPa')}
           </div>
         </article>
       </div>
@@ -129,7 +142,7 @@ export function ScienceView() {
                 <Line type="monotone" dataKey="ea" name="Measured eₐ" stroke="#2dd4bf" strokeWidth={2.2} dot={false} isAnimationActive={false} />
                 <Line type="monotone" dataKey="eaLow" name="eₐ - σ" stroke="#2dd4bf" strokeOpacity={0.35} strokeDasharray="3 3" dot={false} isAnimationActive={false} />
                 <Line type="monotone" dataKey="eaHigh" name="eₐ + σ" stroke="#2dd4bf" strokeOpacity={0.35} strokeDasharray="3 3" dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="eraEa" name="ERA5 eₐ" stroke="#a855f7" strokeDasharray="4 4" dot={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="eraEa" name="Profile estimate eₐ" stroke="#a855f7" strokeDasharray="4 4" dot={false} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -152,7 +165,7 @@ export function ScienceView() {
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
                 <ReferenceLine x={Number(era5Vpd.toFixed(2))} stroke="#a855f7" strokeDasharray="4 4" />
                 <Line type="monotone" dataKey="vpd" name="Measured VPD" stroke="#fbbf24" strokeWidth={2.2} dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="eraVpd" name="ERA5 VPD" stroke="#a855f7" strokeDasharray="4 4" dot={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="eraVpd" name="Profile estimate VPD" stroke="#a855f7" strokeDasharray="4 4" dot={false} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -162,7 +175,7 @@ export function ScienceView() {
           <div className="panel-header">
             <div>
               <span className="eyebrow">Thermal Profile</span>
-              <h3 className="panel-title">Temp (DHT11 / ERA5) vs Altitude</h3>
+              <h3 className="panel-title">Temperature vs Altitude</h3>
             </div>
           </div>
           <div className="chart-box tall">
@@ -175,7 +188,7 @@ export function ScienceView() {
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
                 <Line type="monotone" dataKey="tDht" name="DHT11 °C" stroke="#ff3750" strokeWidth={2} dot={false} isAnimationActive={false} />
                 <Line type="monotone" dataKey="tBmp" name="BMP180 °C" stroke="#fbbf24" strokeWidth={1.5} strokeDasharray="3 3" dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="eraTemp" name="ERA5 Lapse" stroke="#38bdf8" strokeDasharray="4 4" dot={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="eraTemp" name="Lapse-rate estimate" stroke="#38bdf8" strokeDasharray="4 4" dot={false} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -187,48 +200,51 @@ export function ScienceView() {
           <div className="panel-header">
             <div>
               <span className="eyebrow">Regional Context</span>
-              <h3 className="panel-title">ERA5 Baseline Configuration ({era5.locationName})</h3>
+              <h3 className="panel-title">Vertical profile reference ({era5.locationName})</h3>
+              <p className="muted">{era5.sourceLabel} · {era5.timestampIso.slice(0, 10)}</p>
+              <p className="muted">Profile curves use the surface values below, a {era5.lapseRateCPerKm} °C/km lapse rate and constant relative humidity.</p>
             </div>
+            {!followLatestEra5 && <button className="btn sm" type="button" onClick={useLatestEra5}>Use latest ERA5</button>}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.8rem' }}>
-              <span>ERA5 Surface Temp (°C)</span>
+              <span>Surface temperature (°C)</span>
               <input
                 className="input mono"
                 type="number"
                 step="0.1"
-                value={era5.surfaceTempC}
-                onChange={(e) => setEra5({ ...era5, surfaceTempC: Number(e.target.value) })}
+                value={Number(era5.surfaceTempC.toFixed(2))}
+                onChange={(e) => editProfile({ surfaceTempC: Number(e.target.value) })}
               />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.8rem' }}>
-              <span>ERA5 Surface RH (%)</span>
+              <span>Surface RH (%)</span>
               <input
                 className="input mono"
                 type="number"
                 step="0.5"
-                value={era5.surfaceRhPercent}
-                onChange={(e) => setEra5({ ...era5, surfaceRhPercent: Number(e.target.value) })}
+                value={Number(era5.surfaceRhPercent.toFixed(2))}
+                onChange={(e) => editProfile({ surfaceRhPercent: Number(e.target.value) })}
               />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.8rem' }}>
-              <span>ERA5 Pressure (hPa)</span>
+              <span>Surface pressure (hPa)</span>
               <input
                 className="input mono"
                 type="number"
                 step="0.1"
-                value={era5.surfacePressureHpa}
-                onChange={(e) => setEra5({ ...era5, surfacePressureHpa: Number(e.target.value) })}
+                value={Number(era5.surfacePressureHpa.toFixed(2))}
+                onChange={(e) => editProfile({ surfacePressureHpa: Number(e.target.value) })}
               />
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.8rem' }}>
-              <span>Wind (m/s @ °)</span>
+              <span>Wind speed (m/s)</span>
               <input
                 className="input mono"
                 type="number"
                 step="0.1"
-                value={era5.windSpeedMs}
-                onChange={(e) => setEra5({ ...era5, windSpeedMs: Number(e.target.value) })}
+                value={Number(era5.windSpeedMs.toFixed(2))}
+                onChange={(e) => editProfile({ windSpeedMs: Number(e.target.value) })}
               />
             </label>
           </div>

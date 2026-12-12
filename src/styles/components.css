@@ -803,6 +803,23 @@
   cursor: pointer;
 }
 
+.weather-comparison .data-table tbody tr {
+  cursor: default;
+}
+
+.weather-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin-block-start: 10px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.weather-sources a {
+  color: var(--info);
+}
+
 .data-table tbody tr:hover {
   background: rgb(255 255 255 / 0.04);
 }

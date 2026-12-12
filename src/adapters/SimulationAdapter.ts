@@ -8,25 +8,12 @@ import { formatTelemetryCsvLine } from '../protocol/parser';
 import type {
   CameraFrame,
   CameraState,
-  Era5ReferenceProfile,
   RawTelemetryPacket,
 } from '../protocol/types';
 import { generateMangroveBedImage } from '../simulation/mangroveFrameGenerator';
 import type { AdapterCallbacks, TelemetryAdapter } from './TelemetryAdapter';
 
 export type AnomalyType = 'packet-drop' | 'high-tilt' | 'low-battery';
-
-export const DEFAULT_ERA5_PROFILE: Era5ReferenceProfile = {
-  locationName: 'Ras Sanad / Tubli Bay, Bahrain',
-  timestampIso: '2026-12-12T06:00:00Z',
-  surfaceTempC: 22.8,
-  surfaceRhPercent: 64.0,
-  surfacePressureHpa: 1016.2,
-  windSpeedMs: 4.2,
-  windDirDeg: 315,
-  lapseRateCPerKm: 6.5,
-  sourceLabel: 'ECMWF ERA5 Hourly Reanalysis (Baseline)',
-};
 
 const TOTAL_SIM_SAMPLES = 240; // 120s at 2 Hz
 const SIM_DT_MS = 500;
@@ -224,7 +211,6 @@ export class SimulationAdapter implements TelemetryAdapter {
       state: 'connected',
       detail: 'Simulation active · Ras Sanad 500 m mangrove survey',
     });
-    callbacks.onEra5?.(DEFAULT_ERA5_PROFILE);
 
     // Pre-seed the first 130 samples (~65 s into mid-descent) so dashboard opens rich immediately
     const preseedCount = 130;

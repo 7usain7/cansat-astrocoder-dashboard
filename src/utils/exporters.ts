@@ -5,6 +5,7 @@ import type {
   FlightAlert,
   MangroveBedPosition,
 } from '../protocol/types';
+import type { Era5Day, SurfaceDay } from '../adapters/weatherReference';
 
 export function triggerBrowserDownload(
   content: string,
@@ -145,6 +146,7 @@ export function buildMissionJsonBundle(payload: {
   exportedAtIso: string;
   referenceP0Hpa: number;
   era5: Era5ReferenceProfile;
+  regionalWeather?: { era5: Era5Day; nasaPower: SurfaceDay };
   samples: DerivedTelemetrySample[];
   frames: CameraFrame[];
   bedPositions: MangroveBedPosition[];

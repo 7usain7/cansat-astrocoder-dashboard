@@ -1,9 +1,8 @@
-import type { CameraFrame, ConnectionStatus, Era5ReferenceProfile } from '../protocol/types';
+import type { CameraFrame, ConnectionStatus } from '../protocol/types';
 
 export interface AdapterCallbacks {
   onRawLine: (line: string, rxMs: number) => void;
   onFrame: (frame: CameraFrame) => void;
-  onEra5?: (era5: Era5ReferenceProfile) => void;
   onStatus: (status: ConnectionStatus) => void;
 }
 

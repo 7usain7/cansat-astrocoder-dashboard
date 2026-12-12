@@ -13,6 +13,7 @@ import { selectActiveSample, useMissionStore } from '../store/missionStore';
 interface ConnectionDialogProps {
   open: boolean;
   onClose: () => void;
+  onBeginReplay: () => void;
   onUseSimulation: () => void;
   onConnectSerial: (baudRate: number) => Promise<void>;
   onConnectWebSocket: (url: string) => Promise<void>;
@@ -23,6 +24,7 @@ type ModalTab = 'simulation' | 'serial' | 'network' | 'import';
 export function ConnectionDialog({
   open,
   onClose,
+  onBeginReplay,
   onUseSimulation,
   onConnectSerial,
   onConnectWebSocket,
@@ -45,8 +47,6 @@ export function ConnectionDialog({
 
   const setReferenceP0Hpa = useMissionStore((s) => s.setReferenceP0Hpa);
   const setClockOffsetMs = useMissionStore((s) => s.setClockOffsetMs);
-  const resetMissionData = useMissionStore((s) => s.resetMissionData);
-  const setAdapterMode = useMissionStore((s) => s.setAdapterMode);
   const setConnectionStatus = useMissionStore((s) => s.setConnectionStatus);
   const ingestRawLines = useMissionStore((s) => s.ingestRawLines);
   const addFrame = useMissionStore((s) => s.addFrame);
@@ -93,8 +93,7 @@ export function ConnectionDialog({
         setFeedback('No valid AstroCoder or Hexstar telemetry packets found in that file.');
         return;
       }
-      resetMissionData();
-      setAdapterMode('replay');
+      onBeginReplay();
       if (parsed.hexstarCount > 0) setBatteryProfile('5v-hexstar');
       const now = Date.now();
       ingestRawLines(parsed.lines.map((line, i) => ({ line, rxMs: now + i })));
@@ -119,8 +118,7 @@ export function ConnectionDialog({
       setFeedback('Could not find valid Hexstar JSON, 13-col CSV, or AST CSV packets in pasted text.');
       return;
     }
-    resetMissionData();
-    setAdapterMode('replay');
+    onBeginReplay();
     if (parsed.hexstarCount > 0) setBatteryProfile('5v-hexstar');
     const now = Date.now();
     const res = ingestRawLines(parsed.lines.map((line, i) => ({ line, rxMs: now + i })));

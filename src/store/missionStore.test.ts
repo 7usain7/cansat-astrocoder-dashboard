@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatTelemetryCsvLine } from '../protocol/parser';
 import type { RawTelemetryPacket } from '../protocol/types';
 import {
@@ -40,6 +40,36 @@ describe('Zustand Mission Store', () => {
   beforeEach(() => {
     useMissionStore.getState().resetMissionData();
     useMissionStore.getState().setReferenceP0Hpa(1016.2);
+  });
+
+  it('refreshes ERA5 independently of POWER while preserving an edited chart profile', async () => {
+    const store = useMissionStore.getState();
+    const day = store.era5Day.date;
+    const time = Array.from({ length: 24 }, (_, i) => `${day}T${String(i).padStart(2, '0')}:00`);
+    const original = useMissionStore.getState();
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url).includes('nasa.gov')) return new Response(null, { status: 503 });
+      return Response.json({ hourly: {
+        time, temperature_2m: time.map(() => 21), relative_humidity_2m: time.map(() => 70),
+        surface_pressure: time.map(() => 1013), wind_speed_10m: time.map(() => 5),
+        wind_direction_10m: time.map(() => 90),
+      } });
+    });
+    try {
+      store.setEra5({ ...store.era5, surfaceTempC: 30, sourceLabel: 'Imported profile' });
+      await Promise.all([store.refreshWeather('era5', true), store.refreshWeather('power', true)]);
+      const refreshed = useMissionStore.getState();
+      expect(refreshed.weatherChecks.era5.status).toBe('ready');
+      expect(refreshed.weatherChecks.power.status).toBe('error');
+      expect(refreshed.powerDay).toEqual(original.powerDay);
+      expect(refreshed.era5Day.surfaceTempC).toBe(21);
+      expect(refreshed.era5.surfaceTempC).toBe(30);
+      refreshed.useLatestEra5();
+      expect(useMissionStore.getState().era5.surfaceTempC).toBe(21);
+    } finally {
+      request.mockRestore();
+      useMissionStore.setState(original);
+    }
   });
 
   it('tracks packet loss gaps and supports live-safe replay scrubbing', () => {

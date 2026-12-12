@@ -16,6 +16,7 @@ export function OverviewView() {
   const frames = useMissionStore((s) => s.frames);
   const alerts = useMissionStore((s) => s.alerts);
   const era5 = useMissionStore((s) => s.era5);
+  const followLatestEra5 = useMissionStore((s) => s.followLatestEra5);
   const packetStats = useMissionStore((s) => s.packetStats);
   const tareGroundQnh = useMissionStore((s) => s.tareGroundQnh);
   const setActiveView = useMissionStore((s) => s.setActiveView);
@@ -133,7 +134,9 @@ export function OverviewView() {
           <article className="kpi-card">
             <div className="kpi-head">
               <span>Drying Demand (VPD)</span>
-              <span className="mono">ERA5 {era5SurfaceVpd.toFixed(1)}</span>
+              <span className="mono" title={`${era5.sourceLabel} · ${era5.timestampIso.slice(0, 10)}`}>
+                {followLatestEra5 ? 'ERA5' : 'Profile'} {era5SurfaceVpd.toFixed(1)}
+              </span>
             </div>
             <div className="kpi-value-row">
               <div className="kpi-value">
